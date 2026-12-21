@@ -64,10 +64,6 @@ export function toWhatsApp(text: string): string {
     .trim();
 }
 
-export function truncate(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n[cut: ${text.length - max} more characters]`;
-}
-
 /** Splits a reply into separate WhatsApp messages at blank lines, like a person sending a few texts. */
 export function bubbles(text: string, max = 5): string[] {
   const parts = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
