@@ -19,10 +19,10 @@ import {
   type WASocket,
 } from "baileys";
 import qrcode from "qrcode-terminal";
-import { config, setUserPin, type User } from "./config.js";
+import { config, setUserLocationFromPin, type User } from "./config.js";
 import type { Incoming } from "./agent.js";
 import { baileysLog, log } from "./log.js";
-import { describeLocation } from "./location.js";
+import { locate } from "./location.js";
 import { transcribe } from "./voice.js";
 
 // inkling links to WhatsApp as a "linked device", the same way WhatsApp Web does.
@@ -38,6 +38,9 @@ export type OnMessage = (msg: InboundMessage) => void;
 export type OnConnected = () => void;
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+
+/** A message that makes a pin where they are, rather than just a place they're sharing. Most don't. */
+const ASKS_TO_UPDATE_LOCATION = /\b(update|set|save|change|make)\b[^.!?\n]{0,30}\b(my\s+)?(location|home|base|city)\b|\b(my\s+)?(location|home|base)\b[^.!?\n]{0,25}\b(here|this)\b|\b(i'?m here now|i am here now|this is where i (am|live|stay)|i (live|am based|stay) here|here'?s where i (am|live|stay))\b/i;
 /** Messages older than this aren't answered after a restart: a reply that late would be odd. */
 const REPLAY_WITHIN_MS = 30 * 60_000;
 
@@ -180,10 +183,11 @@ async function parse(socket: WASocket, m: WAMessage): Promise<InboundMessage | u
     const lat = pin.degreesLatitude;
     const lon = pin.degreesLongitude;
     const named = "name" in pin && pin.name ? `${pin.name}${"address" in pin && pin.address ? `, ${pin.address}` : ""}` : "";
-    const area = await describeLocation(lat, lon);
+    const found = await locate(lat, lon);
     const who = person(phone);
-    const saved = who ? `; ${setUserPin(who.id, { lat, lon, label: named })}` : "";
-    place = `(shared a location pin: ${[named, area].filter(Boolean).join(", ")} [${lat.toFixed(5)}, ${lon.toFixed(5)}]${saved})`;
+    // A pin is usually just a place they're sharing. It's only where they are if they say so in the message.
+    const here = who && ASKS_TO_UPDATE_LOCATION.test(text) ? (found ? `; ${setUserLocationFromPin(who.id, found)}` : "; couldn't look that place up, so ask them which city it is") : "";
+    place = `(shared a location pin: ${[named, found?.label].filter(Boolean).join(", ")} [${lat.toFixed(5)}, ${lon.toFixed(5)}]${here})`;
   }
 
   const replyNote = quotedKind && !quotedNote ? `(replying to a ${quotedKind})` : "";

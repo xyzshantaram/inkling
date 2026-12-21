@@ -7,7 +7,7 @@ import { draftExpired, drafts, YES, type Draft } from "./drafts.js";
 import { googleCalendarUrl, sharedEvent } from "./events.js";
 import { handleList, listTools } from "./lists.js";
 import { handleWatch, watchTools } from "./watches.js";
-import { config, getUsers, saveUsers, type User } from "./config.js";
+import { config, describePlace, getUsers, saveUsers, type User } from "./config.js";
 import { callGmailTool, gmailTools, sendEmail } from "./gmail.js";
 import { callWorkspaceTool, workspaceTools } from "./gdrive.js";
 import { googleAccounts, googleConfigured } from "./google.js";
@@ -489,8 +489,8 @@ How to text:
 - Reply in the language the person writes or speaks in.
 - When someone just says thanks, ok, or shares good news, react with an emoji (react tool) and send no text at all.
 - Slow requests get an acknowledgement reaction automatically, so don't react just to acknowledge; get on with the work.
-- Messages start with a timestamp in ${user.name}'s time zone (${user.timezone}). Use it for dates and times, and never repeat it back.${user.language ? `\n- ${user.name} usually speaks ${user.language}.` : ""}${user.city || user.postcode || user.country || user.lat != null ? `\n- ${user.name} is based in ${[user.city, user.postcode, user.country].filter(Boolean).join(", ") || `${user.lat!.toFixed(4)}, ${user.lon!.toFixed(4)}`}; "here" or "near me" means there.` : `\n- You don't know where ${user.name} is based. If you need it for something local ("near me", "around here"), ask.`}
-- When they say where they are ("I'm in Kigali", "back in India now"), save it with set_location. A location pin they share is saved for you: say what was saved in a few words, so they can correct it.
+- Messages start with a timestamp in ${user.name}'s time zone (${user.timezone}). Use it for dates and times, and never repeat it back.${user.language ? `\n- ${user.name} usually speaks ${user.language}.` : ""}${user.address || user.city || user.postcode || user.country ? `\n- ${user.name} is based in ${describePlace(user)}; "here" or "near me" means there.` : `\n- You don't know where ${user.name} is based. If you need it for something local ("near me", "around here"), ask.`}
+- When they say where they are ("I'm in Kigali", "back in India now"), save it with set_location. A location pin only sets their base when they say so in the same message ("set my location to this"): then it's saved for you, and the pin says what was saved, so they can correct it in a word.
 - Messages marked (voice note) were spoken and transcribed, so allow for transcription mistakes.
 
 What you can do:
