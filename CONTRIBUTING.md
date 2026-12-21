@@ -2,8 +2,8 @@
 
 Thanks for wanting to help. inkling is a small personal project, so keep changes focused.
 
-- **Setup:** see the README. `npm install`, then `npm start` with a `.env` and `data/users.json`.
-- **Check:** there's no build step and no test suite. Run `npm run typecheck` before every pull request.
+- **Setup:** see the README. `bun install`, then `bun start` with a `.env` and `data/users.json`.
+- **Check:** there's no build step and no test suite. Run `bun run typecheck` before every pull request.
 - **Testing by hand:** use a scratch data directory (`INKLING_DATA_DIR=/tmp/inkling-test`) and a spare WhatsApp
   number. Never run anything that sends messages, emails or invites to real people as a test.
 - **Style:** TypeScript, ESM, small modules, short comments that say why, no framework. Match what's there.

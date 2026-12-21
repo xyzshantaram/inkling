@@ -7,10 +7,10 @@ feature list, setup and security model.
 
 ## Working on it
 
-- TypeScript, ESM, run from source with tsx: `npm start`. No build step, no test suite.
-  `npm run typecheck` is the check to run after every change.
+- TypeScript, ESM, run from source with Bun: `bun start`. No build step, no test suite.
+  `bun run typecheck` is the check to run after every change.
 - Ad-hoc tests: write a small `src/zz-*.ts` script (scripts outside the repo can't resolve the packages), run it
-  with `INKLING_DATA_DIR=<scratch dir> npx tsx src/zz-x.ts`, where the scratch dir has `users.json` = `{"users":[]}`,
+  with `INKLING_DATA_DIR=<scratch dir> bun src/zz-x.ts`, where the scratch dir has `users.json` = `{"users":[]}`,
   then delete the script. Nothing that sends messages, emails or invites should run in a test.
 - Don't run a second copy against the same WhatsApp session (for example locally while a hosted copy is running):
   two copies kick each other off (440 "connection replaced"). The newer one wins and the older one stands down.
@@ -86,7 +86,7 @@ WhatsApp profile photo when it connects (once per image), and `INKLING_NAME` its
 ## Deploying
 
 - `Dockerfile` and `docker-compose.yml` run it anywhere (`./data` on the host). Any other host works too: a
-  long-lived Node.js process, a persistent `INKLING_DATA_DIR`, `INKLING_HOST=0.0.0.0` and `INKLING_PUBLIC_URL`.
+  long-lived Bun process, a persistent `INKLING_DATA_DIR`, `INKLING_HOST=0.0.0.0` and `INKLING_PUBLIC_URL`.
   Every tool call logs `"msg":"tool"` with its name (never its arguments).
 - Run one copy at a time. Messages sent while no copy is connected come from WhatsApp as recent "append" upserts on
   reconnect, and are answered too (`whatsapp.ts`).
@@ -110,7 +110,7 @@ WhatsApp profile photo when it connects (once per image), and `INKLING_NAME` its
 
 People's data is theirs. Only look at it when the person it belongs to asks, and as narrowly as possible: count or
 search rather than print chats, and delete any downloaded copies afterwards. Files are decrypted with `unseal` from
-`src/secrets.ts`, run with `node --env-file=.env --import tsx`.
+`src/secrets.ts`, run with `bun --env-file=.env`.
 
 ## Open ideas
 

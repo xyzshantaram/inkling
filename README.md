@@ -11,7 +11,7 @@ back. Each person gets their own private conversation, memory and connected acco
 > **It runs on its own spare WhatsApp number as a linked device, and thinks with OpenAI's models.**
 >
 > The models are plug and play: OpenAI directly, or any server that speaks OpenAI's Responses API work too (see
-> [Models](#1-the-models)). It runs anywhere that keeps a Node.js process going, and `docker compose up` gets you
+> [Models](#1-the-models)). It runs anywhere that keeps a Bun process going, and `docker compose up` gets you
 > started (see [Hosting](#4-hosting-it)).
 
 inkling is self-hosted: you run your own copy, with your own model provider, Google and WhatsApp accounts. It only
@@ -53,13 +53,13 @@ only happens after you reply yes.
 ## How it works
 
 ```
-WhatsApp (spare number) ──linked device──▶ inkling (Node.js) ──▶ OpenAI (or a compatible server)
+WhatsApp (spare number) ──linked device──▶ inkling (Bun) ──▶ OpenAI (or a compatible server)
                                               │
                                               ├── data/            everything private, encrypted at rest
                                               └── :8787            Google sign-in callback, local-only QR page
 ```
 
-- One Node.js process, run from TypeScript source with `tsx`. No database: per-person files under `data/`,
+- One Bun process, run from TypeScript source. No database: per-person files under `data/`,
   encrypted with AES-256-GCM using `INKLING_SECRET_KEY`.
 - Each message is one model turn with tools (OpenAI's Responses API, `store: false`, so nothing is kept on the
   provider's side between messages).
@@ -68,7 +68,7 @@ WhatsApp (spare number) ──linked device──▶ inkling (Node.js) ──▶
 
 ## Setup
 
-You need: Node.js 24 or newer (or Docker), an account with a model provider (OpenAI recommended), a spare WhatsApp
+You need: Bun 1.2 or newer (or Docker), an account with a model provider (OpenAI recommended), a spare WhatsApp
 number on a phone you control, and a computer or server to run it on. Google is optional.
 
 ### The quick way: let a coding agent do it
@@ -78,13 +78,13 @@ A coding agent such as [Claude Code](https://claude.com/claude-code) can do most
 
 ```text
 Set up inkling in this repository for me. Read CLAUDE.md and README.md first, then follow the README's Setup:
-1. Check Node.js 24+ and run npm install.
+1. Check Bun 1.2+ and run bun install.
 2. Create .env from .env.example and generate INKLING_SECRET_KEY with `openssl rand -base64 32`. Ask me for anything
    you can't create yourself (the model provider's keys) and never print secrets back to me.
 3. Set up the models (the README's "1. The models"). Recommend the default, OpenAI, and ask me for the key; use
    another compatible server if I ask.
 4. Create data/users.json from users.example.json with me as the owner and admin; ask me for names and numbers.
-5. Run npm run typecheck, then npm start, and walk me through linking the spare WhatsApp number on its phone.
+5. Run bun run typecheck, then bun start, and walk me through linking the spare WhatsApp number on its phone.
 6. Only if I ask for them: Google sign-in, hosting with a public HTTPS address, self-changes.
 Stop and ask me before anything that costs money, sends a message, or changes anything outside this folder.
 ```
@@ -113,7 +113,7 @@ Change models with `INKLING_MODEL` (chat), for example a cheaper one for everyda
 
 ```sh
 git clone <your copy of this repo> inkling && cd inkling
-npm install
+bun install
 cp .env.example .env              # fill in your model provider's keys and INKLING_SECRET_KEY
 openssl rand -base64 32           # use this for INKLING_SECRET_KEY, and back it up
 mkdir -p data && cp users.example.json data/users.json
@@ -123,7 +123,7 @@ Edit `data/users.json` with real names and numbers (digits only, country code fi
 yourself `"owner": true` and `"admin": true`. Edits are picked up without a restart.
 
 ```sh
-npm start
+bun start
 ```
 
 Then open http://localhost:8787/whatsapp **on the same computer** and scan the QR code with the spare phone
@@ -221,7 +221,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 - Some conveniences are UK-flavoured: postcodes are looked up with postcodes.io, and a local number starting with 0
   is read in the owner's country when that's the UK. Everything else works anywhere.
 - It's a personal project for a handful of people, not a multi-tenant service. There's no test suite;
-  `npm run typecheck` is the check. See [CONTRIBUTING.md](CONTRIBUTING.md).
+  `bun run typecheck` is the check. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Disclaimer
 
@@ -246,7 +246,7 @@ their owners and are used here only to say what inkling works with.
 
 ## License
 
-[MIT](LICENSE), for inkling's own code. Its dependencies are installed by npm, aren't part of this repository and
+[MIT](LICENSE), for inkling's own code. Its dependencies are installed by bun, aren't part of this repository and
 keep their own licences. Most are MIT or Apache-2.0, but Baileys depends on `libsignal`, which is GPL-3.0, and
 sharp's prebuilt `libvips` is LGPL-3.0. If you distribute inkling together with its dependencies (for example as a
 container image), follow those licences for that distribution.
