@@ -1,7 +1,6 @@
 # Security
 
-inkling handles people's messages, email, calendars and, optionally, an admin's own WhatsApp. Security reports are
-very welcome.
+inkling handles people's messages, email and calendars. Security reports are very welcome.
 
 ## Reporting a vulnerability
 
@@ -13,18 +12,15 @@ possible; this is a small personal project, so please allow a little time for a 
 
 Things that are especially interesting:
 
-- any way to make it send something (a WhatsApp message, an email, a calendar invite, a website's final step, a code
-  change) without the person's own yes in a later message
-- any way for a stranger, a web page, an email or a document to get it to add people, change roles or reveal another
-  person's data
-- anything that leaks one person's data into another person's chat or a group, or into the logs
-- ways around the browser service's checks (private or local addresses, final-step detection, spending limits)
+- any way to make it send something (an email, a calendar invite, a code change) without the person's own yes in a
+  later message
+- any way for a stranger, a web page, an email or a document to get it to reveal another person's data
+- anything that leaks one person's data into another person's chat, or into the logs
 
 ## What's protected, and how
 
 - **Encrypted at rest** with AES-256-GCM and `INKLING_SECRET_KEY`: chat history and memory, Google refresh tokens,
-  an admin's linked WhatsApp session and inbox, website cookies kept for the browser, and the per-chat files for
-  reminders, lists, dates, watches, polls, auto-replies, travel and self-changes.
+  and the per-chat files for reminders, lists, dates, watches and self-changes.
 - **Not encrypted:** `data/users.json` (names, numbers, settings) and the assistant's own WhatsApp session in
   `data/auth/`. Whoever can read the data directory can take over the assistant's number, so keep it private.
 - **Secrets** live in `.env` (or your host's settings) and `data/`, both gitignored. Losing `INKLING_SECRET_KEY` makes
@@ -35,8 +31,7 @@ Things that are especially interesting:
   person who asked for them.
 - **Logs** record which tools ran, never their arguments, and the WhatsApp encryption library's session dumps
   (which include private keys) are filtered out.
-- **Model provider:** messages go to your own Azure OpenAI deployment with `store: false`. Web search uses Grounding
-  with Bing, which Microsoft runs outside Azure's data-protection terms.
+- **Model provider:** messages go to your own model provider with `store: false`.
 
 ## Known limits
 
