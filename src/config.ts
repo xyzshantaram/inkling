@@ -5,35 +5,26 @@ import { z } from "zod";
 if (existsSync(".env")) process.loadEnvFile(".env");
 
 const Effort = z.enum(["none", "minimal", "low", "medium", "high", "xhigh"]);
-const Provider = z.enum(["azure", "openai", "anthropic", "compatible"]);
+const Provider = z.enum(["openai", "compatible"]);
 
 /**
- * Where the models run. "azure" (the recommended default): GPT models on Azure AI Foundry. "openai": OpenAI directly.
- * "anthropic": Claude. "compatible": any server that speaks OpenAI's Responses API, such as a gateway (LiteLLM,
- * OpenRouter) in front of other models, or a local server; provider extras (reasoning effort, hosted web search) are
- * left out there.
+ * Where the models run. "openai": OpenAI directly. "compatible": any server that speaks OpenAI's Responses API, such
+ * as a gateway (LiteLLM, OpenRouter) in front of other models, or a local server; provider extras (reasoning effort)
+ * are left out there.
  */
-const provider = Provider.parse(process.env.INKLING_AI_PROVIDER ?? "azure");
+const provider = Provider.parse(process.env.INKLING_AI_PROVIDER ?? "openai");
 
 export const config = {
-  /** What the assistant is called, and the word that gets its attention in group chats. */
+  /** What the assistant is called. */
   name: process.env.INKLING_NAME ?? "inkling",
-  /** Other names that also get its attention in groups, e.g. an old name while people get used to a new one. */
-  aliases: (process.env.INKLING_ALIASES ?? "").split(",").map((a) => a.trim()).filter(Boolean),
   dataDir: path.resolve(process.env.INKLING_DATA_DIR ?? "data"),
   provider,
-  // Model names (on Azure, deployment names; by default a deployment is named after its model).
-  model: process.env.INKLING_MODEL ?? (provider === "anthropic" ? "claude-opus-5-5" : "gpt-5-mini"),
+  // Model names.
+  model: process.env.INKLING_MODEL ?? "gpt-5-mini",
   transcribeModel: process.env.INKLING_TRANSCRIBE_MODEL ?? "gpt-4o-transcribe",
   ttsModel: process.env.INKLING_TTS_MODEL ?? "gpt-4o-mini-tts",
-  // Unset: FLUX.1-Kontext-pro on Azure, gpt-image-1 on OpenAI (images.ts).
-  imageModel: process.env.INKLING_IMAGE_MODEL || undefined,
-  // Live web search is the provider's hosted search tool (Azure, OpenAI and Claude have one); off by default elsewhere.
-  webSearch: process.env.INKLING_WEB_SEARCH ? process.env.INKLING_WEB_SEARCH !== "off" : provider !== "compatible",
   // How hard the model reasons before replying. Which levels exist depends on the model.
   effort: Effort.parse(process.env.INKLING_EFFORT ?? "medium"),
-  // Web search is billed per search (Grounding with Bing); stop offering it after this many a day.
-  dailySearches: Number(process.env.INKLING_DAILY_SEARCHES ?? 50),
   logLevel: process.env.LOG_LEVEL ?? "info",
   // Where people's browsers reach the Google sign-in callback. localhost works for whoever is on this computer;
   // friends on their own phones need a public HTTPS address (see README).
@@ -48,26 +39,11 @@ export const config = {
   // Off unless both are set: the repo ("owner/name", your own copy of inkling) and a token scoped to it.
   githubRepo: process.env.INKLING_GITHUB_REPO || undefined,
   githubToken: process.env.INKLING_GITHUB_TOKEN || undefined,
-  // Websites: the assistant's browser service (browser/, deployed separately) and the model that drives it. Off without them.
-  browserUrl: (process.env.INKLING_BROWSER_URL ?? "").replace(/\/$/, "") || undefined,
-  browserSecret: process.env.INKLING_BROWSER_SECRET || undefined,
   // ElevenLabs voices (voice.ts): spoken replies to voice notes and urgent reminders. Off without a key, and then
   // urgent reminders use the provider's own voice (INKLING_TTS_MODEL) and replies stay as text.
   elevenLabsKey: process.env.INKLING_ELEVENLABS_API_KEY || undefined,
   elevenLabsVoice: process.env.INKLING_ELEVENLABS_VOICE ?? "JBFqnCBsd6RMkjVDRZzb",
   elevenLabsModel: process.env.INKLING_ELEVENLABS_MODEL ?? "eleven_flash_v2_5",
-  webModel: process.env.INKLING_WEB_MODEL ?? (provider === "anthropic" ? "claude-opus-5-5" : "gpt-5.4-mini"),
-  // Optional analytics (src/analytics.ts, and visit counts on assets/home.html): a PostHog project key. Off when unset.
-  posthogKey: process.env.INKLING_POSTHOG_KEY || undefined,
-  /** Messages a day a stranger can send in a private chat as a guest (guests.ts). 0, the default, means the waiting list instead. */
-  guestMessages: Math.max(0, Number(process.env.INKLING_GUEST_MESSAGES ?? 0) || 0),
-  /** Google invites asked for in a group go straight away instead of waiting for the asker's yes in a private chat. Off by default. */
-  groupInvitesNow: process.env.INKLING_GROUP_INVITES_NOW === "true",
-  /** Groups with someone from the list in them answer everyone there unless an admin closes them. Off by default. */
-  openGroups: process.env.INKLING_OPEN_GROUPS === "true",
-  /** Where the source code is, for people who'd rather run their own copy (waiting list and guest messages). */
-  sourceUrl: process.env.INKLING_SOURCE_URL ?? "https://github.com/inklingfree/inkling",
-  posthogHost: (process.env.INKLING_POSTHOG_HOST ?? "https://us.i.posthog.com").replace(/\/$/, ""),
 };
 
 function readVersion(): string {
@@ -85,15 +61,18 @@ const User = z.object({
   timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Extra numbers for the same person (e.g. a home and an overseas SIM). */
   otherPhones: z.array(z.string().regex(/^\d{7,15}$/)).default([]),
-  /** Where they're based, e.g. "Didsbury, Manchester". Used for local search results. */
+  /** Where they're based, e.g. "12 KG 7 Ave", "Kigali". Used for anything local ("near me"). */
+  address: z.string().optional(),
   city: z.string().optional(),
   postcode: z.string().optional(),
+  /** ISO-3166 alpha-2, e.g. "RW", when it's known. */
+  country: z.string().regex(/^[A-Z]{2}$/).optional(),
+  /** When the location was last saved (ISO 8601). */
+  locationAt: z.string().optional(),
   /** Local time for the morning brief, "HH:MM". Unset means no brief. */
   briefTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   /** The language they usually speak, e.g. "Spanish". Helps with voice notes and replies. */
   language: z.string().optional(),
-  /** Most the assistant may spend in one purchase on a website, in their currency. Buying is off until they set it. */
-  spendLimit: z.number().positive().optional(),
   /** Admins can add and remove people by messaging the assistant. */
   admin: z.boolean().default(false),
   /** The one person who can make admins and ask the assistant to change its own code. Always an admin too. */
@@ -118,6 +97,129 @@ export function getUsers(): User[] {
     cached = { mtimeMs, users };
   }
   return cached.users;
+}
+
+type Place = { address?: string; city?: string; postcode?: string; country?: string };
+
+/** Intl's own region list, as codes and as lowercase names, made once on first use. No country table to keep. */
+let regions: { codes: Set<string>; byName: Map<string, string> } | undefined;
+function regionData(): { codes: Set<string>; byName: Map<string, string> } {
+  if (regions) return regions;
+  const names = new Intl.DisplayNames(["en"], { type: "region" });
+  const codes = new Set<string>();
+  const byName = new Map<string, string>();
+  for (const a of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+    for (const b of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+      const code = a + b;
+      let name: string | undefined;
+      try {
+        name = names.of(code);
+      } catch {
+        continue;
+      }
+      if (!name || name === code || name === "Unknown Region") continue;
+      codes.add(code);
+      byName.set(name.toLowerCase(), code);
+    }
+  }
+  // Everyday names Intl doesn't use.
+  for (const [alias, code] of Object.entries({ uk: "GB", britain: "GB", "great britain": "GB", usa: "US", america: "US", uae: "AE", holland: "NL", "czech republic": "CZ", "ivory coast": "CI", russia: "RU", vietnam: "VN" })) byName.set(alias, code);
+  regions = { codes, byName };
+  return regions;
+}
+
+/** A postcode as people write them: all digits ("560087"), or letters and digits ("M20 2AB", "K1A 0B1"). */
+const looksLikePostcode = (word: string) => /^\d{3,10}$/.test(word) || /^[A-Za-z]{1,2}\d[\dA-Za-z]?\s?\d[A-Za-z]{2}$/.test(word);
+
+/** The country a word names or abbreviates, if it names one. Never inferred from a postcode. */
+function countryCode(word: string): string | undefined {
+  const { codes, byName } = regionData();
+  const upper = word.toUpperCase();
+  if (/^[A-Z]{2}$/.test(upper) && codes.has(upper)) return upper;
+  return byName.get(word.trim().toLowerCase());
+}
+
+/**
+ * What a bit of free text says about where someone is: "Kigali", "Rwanda" or "RW", "560087 Bengaluru",
+ * "M20 2AB", "Kigali, Rwanda". No lookup service: it only reads what was written.
+ */
+function readPlace(text: string): Place {
+  const place: Place = {};
+  for (const raw of text.split(/[,\n]+/)) {
+    const part = raw.trim().replace(/[.;]+$/, "");
+    if (!part) continue;
+    // "560087 Bengaluru" and "Bengaluru 560087": a postcode next to the city it belongs to.
+    const leading = /^(\d{3,10})\s+(.+)$/.exec(part);
+    if (leading) {
+      place.postcode = leading[1];
+      place.city = leading[2].trim();
+      continue;
+    }
+    const trailing = /^(.+?)\s+(\d{3,10})$/.exec(part);
+    if (trailing) {
+      place.city = trailing[1].trim();
+      place.postcode = trailing[2];
+      continue;
+    }
+    if (looksLikePostcode(part)) {
+      place.postcode = part.toUpperCase();
+      continue;
+    }
+    const country = countryCode(part);
+    if (country) {
+      place.country = country;
+      continue;
+    }
+    place.city = part;
+  }
+  return place;
+}
+
+/** Where someone is, in a few words: the address, city, postcode and country. */
+export function describePlace(place: Place & { country?: string }): string {
+  const country = place.country ? regionName(place.country) : undefined;
+  const parts = [place.address, place.city, place.postcode, country].filter(Boolean);
+  return parts.length ? parts.join(", ") : "nowhere yet";
+}
+
+/** "RW" as "Rwanda", for saying back what was saved. */
+function regionName(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * Saves where someone is based, from what they said: a city, a postcode, a country, or several. A city or postcode
+ * is a new place, so it replaces the old one and its coordinates; a country on its own replaces the country, and
+ * takes the city with it when it's a different one from before.
+ */
+export function setUserLocation(userId: string, place: string): string {
+  const users = getUsers();
+  const user = users.find((u) => u.id === userId);
+  if (!user) return "I can only save that for people on the list.";
+  const found = readPlace(place);
+  const moved = Boolean(found.city || found.postcode);
+  if (!moved && !found.country) return `Couldn't make a place out of "${place.trim()}". Ask them for a city, a postcode or a country.`;
+  const elsewhere = Boolean(found.country && user.country && found.country !== user.country);
+  const next: User = moved || elsewhere
+    ? { ...user, address: undefined, city: found.city, postcode: found.postcode, country: found.country, locationAt: new Date().toISOString() }
+    : { ...user, country: found.country, locationAt: new Date().toISOString() };
+  saveUsers(users.map((u) => (u.id === userId ? next : u)));
+  return `Saved: ${describePlace(next)}.`;
+}
+
+/** Saves a shared location pin as where they are, from what the pin was looked up as. */
+export function setUserLocationFromPin(userId: string, place: Omit<Place, "label">): string {
+  const users = getUsers();
+  const user = users.find((u) => u.id === userId);
+  if (!user) return "not saved (they're not on the list)";
+  const { address, city, postcode, country } = place;
+  const next: User = { ...user, address, city, postcode, country, locationAt: new Date().toISOString() };
+  saveUsers(users.map((u) => (u.id === userId ? next : u)));
+  return `saved as their base: ${describePlace(next)}`;
 }
 
 export function saveUsers(users: User[]): void {

@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type OpenAI from "openai";
-import { config, type User } from "./config.js";
+import type { User } from "./config.js";
 import { GoogleDisconnected, googleAccounts, googleApi } from "./google.js";
 import { zonedToUtc } from "./time.js";
 
-// Google Calendar tools. In private chats people see their own events. In a group, inkling only ever
-// shares *when* members are busy (never what the events are), adds plans to members' calendars when asked, and
-// changes or invites people to the asker's own event, found by the title and day they give.
+// Google Calendar tools: people see their own events, and inkling changes or invites people to their own event,
+// found by the title and day they give.
 
 const EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
@@ -19,7 +18,7 @@ type GEvent = {
   description?: string;
   organizer?: { email?: string; displayName?: string; self?: boolean };
   created?: string;
-  /** inklingChat and inklingPlan on events inkling made; copies made for a whole group share the plan. */
+  /** inklingChat and inklingPlan on events inkling made. */
   extendedProperties?: { private?: Record<string, string> };
   status?: string;
   transparency?: string;
@@ -27,7 +26,7 @@ type GEvent = {
   end: { dateTime?: string; date?: string; timeZone?: string };
 };
 
-export function calendarTools(inGroup: boolean): OpenAI.Responses.FunctionTool[] {
+export function calendarTools(): OpenAI.Responses.FunctionTool[] {
   const time = { type: "string", description: 'Local time as "YYYY-MM-DDTHH:MM", or "YYYY-MM-DD" for all day.' };
   const guests = {
     type: "array",
@@ -40,7 +39,7 @@ export function calendarTools(inGroup: boolean): OpenAI.Responses.FunctionTool[]
   };
   // Finding one of the asker's events: by id when a tool gave one, otherwise by its title and day.
   const which = {
-    event_id: { type: ["string", "null"], description: `From calendar_add_event${inGroup ? "" : " or calendar_upcoming"}, or null.` },
+    event_id: { type: ["string", "null"], description: "From calendar_add_event or calendar_upcoming, or null." },
     title: { type: ["string", "null"], description: "The event's title, or the words people use for it, when there's no id." },
     date: { type: ["string", "null"], description: 'The day it\'s on, "YYYY-MM-DD", when there\'s no id.' },
   };
@@ -51,8 +50,7 @@ export function calendarTools(inGroup: boolean): OpenAI.Responses.FunctionTool[]
       name: "calendar_update_event",
       description:
         "Change an event that's already in the asker's Google Calendar: add or change the location, move it, rename it, " +
-        "update the notes. Use it instead of adding a new event. Guests see the change in their calendar (no email is sent)." +
-        (inGroup ? " Copies you added for the whole group change too." : ""),
+        "update the notes. Use it instead of adding a new event. Guests see the change in their calendar (no email is sent).",
       strict: true,
       parameters: {
         type: "object",
@@ -76,80 +74,40 @@ export function calendarTools(inGroup: boolean): OpenAI.Responses.FunctionTool[]
         additionalProperties: false,
       },
     },
-    ...(inGroup
-      ? [
-          {
-            type: "function" as const,
-            name: "calendar_invite",
-            description:
-              "Invite people by email to an event in the asker's own Google Calendar, so Google emails them an invite to the " +
-              "same event. Only emails people posted in this chat. " +
-              (config.groupInvitesNow
-                ? "It's sent straight away."
-                : "Nothing is sent yet: the asker gets it in their private chat with you and it's sent after their yes there."),
-            strict: true,
-            parameters: {
-              type: "object",
-              properties: { ...which, guests },
-              required: ["event_id", "title", "date", "guests"],
-              additionalProperties: false,
-            },
-          },
-        ]
-      : [
-          {
-            type: "function" as const,
-            name: "calendar_invite",
-            description:
-              "Invite people by email to an event in the user's Google Calendar, so Google emails them an invite to the same " +
-              "event. Nothing is sent yet: they're shown who and which event, and it waits for their yes (then confirm_send).",
-            strict: true,
-            parameters: {
-              type: "object",
-              properties: {
-                event_id: { type: "string", description: "From calendar_add_event or calendar_upcoming." },
-                account: { type: ["string", "null"], description: "The Google account the event is in, if shown. Otherwise null." },
-                guests,
-              },
-              required: ["event_id", "account", "guests"],
-              additionalProperties: false,
-            },
-          },
-          {
-            type: "function" as const,
-            name: "calendar_upcoming",
-            description: "List the user's Google Calendar events for the next few days.",
-            strict: true,
-            parameters: {
-              type: "object",
-              properties: { days: { type: "integer", description: "How many days ahead, 1 to 14." } },
-              required: ["days"],
-              additionalProperties: false,
-            },
-          },
-        ]),
     {
       type: "function",
-      name: "calendar_busy_times",
-      description: inGroup
-        ? "When each group member with a connected calendar is busy between two times (no event details). Use it to find a time that works for everyone."
-        : "When the user is busy between two times.",
+      name: "calendar_invite",
+      description:
+        "Invite people by email to an event in the user's Google Calendar, so Google emails them an invite to the same " +
+        "event. Nothing is sent yet: they're shown who and which event, and it waits for their yes (then confirm_send).",
       strict: true,
       parameters: {
         type: "object",
-        properties: { from: time, to: time },
-        required: ["from", "to"],
+        properties: {
+          event_id: { type: "string", description: "From calendar_add_event or calendar_upcoming." },
+          account: { type: ["string", "null"], description: "The Google account the event is in, if shown. Otherwise null." },
+          guests,
+        },
+        required: ["event_id", "account", "guests"],
+        additionalProperties: false,
+      },
+    },
+    {
+      type: "function",
+      name: "calendar_upcoming",
+      description: "List the user's Google Calendar events for the next few days.",
+      strict: true,
+      parameters: {
+        type: "object",
+        properties: { days: { type: "integer", description: "How many days ahead, 1 to 14." } },
+        required: ["days"],
         additionalProperties: false,
       },
     },
     {
       type: "function",
       name: "calendar_add_event",
-      description: inGroup
-        ? config.groupInvitesNow
-          ? 'Add an event to Google Calendar. who="everyone": it goes in the asker\'s calendar and everyone else in this group who has connected Google gets a real Google invite to it (one shared event; it shows in their calendar with a notification). who="me": only the asker\'s calendar.'
-          : 'Add an event to Google Calendar. who="everyone" adds it for every group member with a connected calendar; who="me" only for the person asking.'
-        : "Add an event to the user's Google Calendar.",
+      description: "Add an event to the user's Google Calendar.",
       strict: true,
       parameters: {
         type: "object",
@@ -159,19 +117,9 @@ export function calendarTools(inGroup: boolean): OpenAI.Responses.FunctionTool[]
           end: { ...time, description: `${time.description} All-day events end on the last day.` },
           location: { type: ["string", "null"] },
           notes: { type: ["string", "null"] },
-          ...(inGroup
-            ? {
-                who: { type: "string", enum: ["everyone", "me"] },
-                guests: {
-                  ...guests,
-                  description:
-                    "Emails people posted in this chat for anyone who should be invited but hasn't connected Google; empty if none. They get a Google invite to this event " +
-                    (config.groupInvitesNow ? "straight away." : "after the asker's yes in their private chat, like calendar_invite."),
-                },
-              }
-            : { account: { type: ["string", "null"], description: "Which connected Google account's calendar, if they have several. Null for their main one." } }),
+          account: { type: ["string", "null"], description: "Which connected Google account's calendar, if they have several. Null for their main one." },
         },
-        required: ["title", "start", "end", "location", "notes", ...(inGroup ? ["who", "guests"] : ["account"])],
+        required: ["title", "start", "end", "location", "notes", "account"],
         additionalProperties: false,
       },
     },
@@ -185,12 +133,8 @@ export async function callCalendarTool(
   name: string,
   args: Record<string, unknown>,
   asker: User,
-  members: User[] | undefined,
   chatId = asker.id,
 ): Promise<string> {
-  const connected = (members ?? [asker]).filter((u) => calendars(u).length);
-  const missing = (members ?? [asker]).filter((u) => !calendars(u).length).map((u) => u.name);
-  const notConnected = missing.length ? `\nNot connected (they can send /connect google in a private chat with you): ${missing.join(", ")}.` : "";
   try {
     switch (name) {
       case "calendar_upcoming": {
@@ -206,17 +150,6 @@ export async function callCalendarTool(
               .join("\n")
           : "Nothing on the calendar.";
       }
-      case "calendar_busy_times": {
-        const from = zonedToUtc(String(args.from), asker.timezone);
-        const to = zonedToUtc(String(args.to), asker.timezone);
-        const lines = await Promise.all(
-          connected.map(async (u) => {
-            const busy = (await listEvents(u, from, to)).filter((e) => e.transparency !== "transparent");
-            return `${u.name}: ${busy.length ? busy.map((e) => when(e, asker.timezone)).join("; ") : "free the whole time"}`;
-          }),
-        );
-        return (lines.join("\n") || "Nobody here has connected a calendar.") + notConnected;
-      }
       case "calendar_add_event": {
         const allDay = !String(args.start).includes("T");
         const event = {
@@ -225,38 +158,15 @@ export async function callCalendarTool(
           description: args.notes ?? undefined,
           start: allDay ? { date: String(args.start) } : { dateTime: `${args.start}:00`, timeZone: asker.timezone },
           end: allDay ? { date: nextDay(String(args.end)) } : { dateTime: `${args.end}:00`, timeZone: asker.timezone },
-          // So a later "add the location" can change every copy made here, not just the asker's.
+          // So a later "add the location" knows which chat made it.
           extendedProperties: { private: { inklingChat: chatId, inklingPlan: randomUUID().slice(0, 8) } },
         };
-        // With INKLING_GROUP_INVITES_NOW, "everyone" in a group is one event in the asker's calendar with the others
-        // invited, so Google sends each a real invite (it lands in their calendar with a notification) and it stays one
-        // shared event. Only people in this group who are on the list and connected Google, at that address; guests
-        // can't see each other's addresses. Without it, each connected member gets their own copy, quietly.
-        if (config.groupInvitesNow && members && args.who === "everyone" && calendars(asker).length) {
-          const invitees = connected.filter((u) => u.id !== asker.id).map((u) => ({ name: u.name, email: calendars(u)[0] }));
-          const made = (await googleApi(asker.id, calendars(asker)[0], `${EVENTS}?sendUpdates=all`, {
-            method: "POST",
-            body: JSON.stringify({ ...event, attendees: invitees.map((g) => ({ email: g.email, displayName: g.name })), guestsCanSeeOtherGuests: false }),
-          })) as GEvent;
-          const invited = invitees.length ? ` and invited ${invitees.map((g) => g.name).join(", ")} (Google sent each of them an invite)` : "";
-          const left = missing.length ? `\nNot invited, since they haven't connected Google: ${missing.join(", ")}. They can send /connect google in a private chat with you, or post their email here to be invited.` : "";
-          return `added to ${asker.name}'s calendar (event ${made.id})${invited}.${left}`;
-        }
-        const targets = members && args.who === "everyone" ? connected : connected.filter((u) => u.id === asker.id);
-        if (!targets.length) return `${asker.name} hasn't connected Google Calendar yet.${notConnected}`;
-        // In a private chat they can pick which of their calendars; otherwise each person's first one.
+        if (!calendars(asker).length) return `${asker.name} hasn't connected Google Calendar yet.`;
+        // They can pick which of their calendars.
         const wanted = typeof args.account === "string" ? args.account.trim().toLowerCase() : "";
-        const results = await Promise.all(
-          targets.map((u) => {
-            const email = calendars(u).find((c) => c.toLowerCase() === wanted) ?? calendars(u)[0];
-            return (googleApi(u.id, email, EVENTS, { method: "POST", body: JSON.stringify(event) }) as Promise<GEvent>)
-              .then((made) =>
-                members ? `added for ${u.name}${u.id === asker.id ? ` (event ${made.id})` : ""}` : `added to ${email} (event ${made.id}, link ${made.htmlLink})`,
-              )
-              .catch((err) => `couldn't add for ${u.name} (${err instanceof Error ? err.message.slice(0, 80) : "error"})`);
-          }),
-        );
-        return results.join("; ") + (args.who === "everyone" ? notConnected : "");
+        const email = calendars(asker).find((c) => c.toLowerCase() === wanted) ?? calendars(asker)[0];
+        const made = (await googleApi(asker.id, email, EVENTS, { method: "POST", body: JSON.stringify(event) })) as GEvent;
+        return `added to ${email} (event ${made.id}, link ${made.htmlLink})`;
       }
       case "calendar_update_event": {
         const found = await resolveEvent(asker, args);
@@ -283,18 +193,7 @@ export async function callCalendarTool(
           patch.end = c.end.includes("T") ? { dateTime: `${c.end}:00`, timeZone: asker.timezone } : { date: nextDay(c.end) };
         }
         if (!Object.keys(patch).length) return "Nothing to change.";
-        // Copies made for the whole group share a plan id; change them all (theirs were made here too).
-        const plan = event.extendedProperties?.private?.inklingPlan;
         const copies: { user: User; email: string; id: string }[] = [{ user: asker, email, id: event.id! }];
-        if (members && plan) {
-          for (const u of connected.filter((m) => m.id !== asker.id)) {
-            for (const account of calendars(u)) {
-              const params = new URLSearchParams({ privateExtendedProperty: `inklingPlan=${plan}`, maxResults: "5" });
-              const res = (await googleApi(u.id, account, `${EVENTS}?${params}`).catch(() => ({}))) as { items?: GEvent[] };
-              for (const e of res.items ?? []) if (e.id && e.status !== "cancelled") copies.push({ user: u, email: account, id: e.id });
-            }
-          }
-        }
         const results = await Promise.all(
           copies.map((copy) =>
             googleApi(copy.user.id, copy.email, `${EVENTS}/${encodeURIComponent(copy.id)}?sendUpdates=none`, { method: "PATCH", body: JSON.stringify(patch) })
