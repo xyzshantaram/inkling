@@ -66,12 +66,10 @@ export async function transcribe(sound: Buffer, mimeType: string, language?: str
   const type = mimeType.split(";")[0] || "audio/ogg";
   const ext = type.split("/")[1]?.replace("mpeg", "mp3") ?? "ogg";
   const hint = language ? (hints[language.toLowerCase()] ?? `The speaker usually speaks ${language}.`) : undefined;
-  // Its own names, spelled right.
-  const names = `The assistant may be called ${[config.name, ...config.aliases].join(" or ")}.`;
   const result = await audio().audio.transcriptions.create({
     model: config.transcribeModel,
     file: await toFile(sound, `voice-note.${ext}`, { type }),
-    prompt: [hint, names].filter(Boolean).join(" "),
+    prompt: hint,
   });
   return result.text.trim();
 }

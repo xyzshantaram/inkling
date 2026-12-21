@@ -17,8 +17,6 @@ const provider = Provider.parse(process.env.INKLING_AI_PROVIDER ?? "openai");
 export const config = {
   /** What the assistant is called. */
   name: process.env.INKLING_NAME ?? "inkling",
-  /** Other names for it, e.g. an old name while people get used to a new one. */
-  aliases: (process.env.INKLING_ALIASES ?? "").split(",").map((a) => a.trim()).filter(Boolean),
   dataDir: path.resolve(process.env.INKLING_DATA_DIR ?? "data"),
   provider,
   // Model names.
@@ -70,8 +68,6 @@ const User = z.object({
   briefTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   /** The language they usually speak, e.g. "Spanish". Helps with voice notes and replies. */
   language: z.string().optional(),
-  /** Most the assistant may spend in one purchase on a website, in their currency. Buying is off until they set it. */
-  spendLimit: z.number().positive().optional(),
   /** Admins can add and remove people by messaging the assistant. */
   admin: z.boolean().default(false),
   /** The one person who can make admins and ask the assistant to change its own code. Always an admin too. */
@@ -96,6 +92,18 @@ export function getUsers(): User[] {
     cached = { mtimeMs, users };
   }
   return cached.users;
+}
+
+/** Saves where someone is based: a city or area, or a postcode on its own. */
+export function setUserLocation(userId: string, place: string): string {
+  const users = getUsers();
+  const user = users.find((u) => u.id === userId);
+  if (!user) return "I can only save that for people on the list.";
+  const trimmed = place.trim();
+  const postcode = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(trimmed) ? trimmed.toUpperCase() : undefined;
+  const city = postcode ? user.city : trimmed;
+  saveUsers(users.map((u) => (u.id === userId ? { ...u, city, ...(postcode ? { postcode } : {}) } : u)));
+  return `Saved: ${postcode ? (city ? `${postcode} (${city})` : postcode) : city}.`;
 }
 
 export function saveUsers(users: User[]): void {
