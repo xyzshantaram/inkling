@@ -4,4 +4,3 @@ data/
 .env
 version.json
 .inkling/
-browser/node_modules/
