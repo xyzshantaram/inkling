@@ -61,14 +61,12 @@ const User = z.object({
   timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone),
   /** Extra numbers for the same person (e.g. a home and an overseas SIM). */
   otherPhones: z.array(z.string().regex(/^\d{7,15}$/)).default([]),
-  /** Where they're based, e.g. "Didsbury, Manchester". Used for anything local ("near me"). */
+  /** Where they're based, e.g. "12 KG 7 Ave", "Kigali". Used for anything local ("near me"). */
+  address: z.string().optional(),
   city: z.string().optional(),
   postcode: z.string().optional(),
   /** ISO-3166 alpha-2, e.g. "RW", when it's known. */
   country: z.string().regex(/^[A-Z]{2}$/).optional(),
-  /** From a shared location pin. */
-  lat: z.number().optional(),
-  lon: z.number().optional(),
   /** When the location was last saved (ISO 8601). */
   locationAt: z.string().optional(),
   /** Local time for the morning brief, "HH:MM". Unset means no brief. */
@@ -101,7 +99,7 @@ export function getUsers(): User[] {
   return cached.users;
 }
 
-type Place = { city?: string; postcode?: string; country?: string };
+type Place = { address?: string; city?: string; postcode?: string; country?: string };
 
 /** Intl's own region list, as codes and as lowercase names, made once on first use. No country table to keep. */
 let regions: { codes: Set<string>; byName: Map<string, string> } | undefined;
@@ -177,13 +175,11 @@ function readPlace(text: string): Place {
   return place;
 }
 
-/** Where someone is, in a few words: the city, postcode and country, or just the pin. */
-export function describePlace(user: User): string {
-  const country = user.country ? regionName(user.country) : undefined;
-  const parts = [user.city, user.postcode, country].filter(Boolean);
-  if (parts.length) return parts.join(", ");
-  if (user.lat != null && user.lon != null) return `${user.lat.toFixed(4)}, ${user.lon.toFixed(4)}`;
-  return "nowhere yet";
+/** Where someone is, in a few words: the address, city, postcode and country. */
+export function describePlace(place: Place & { country?: string }): string {
+  const country = place.country ? regionName(place.country) : undefined;
+  const parts = [place.address, place.city, place.postcode, country].filter(Boolean);
+  return parts.length ? parts.join(", ") : "nowhere yet";
 }
 
 /** "RW" as "Rwanda", for saying back what was saved. */
@@ -209,28 +205,19 @@ export function setUserLocation(userId: string, place: string): string {
   if (!moved && !found.country) return `Couldn't make a place out of "${place.trim()}". Ask them for a city, a postcode or a country.`;
   const elsewhere = Boolean(found.country && user.country && found.country !== user.country);
   const next: User = moved || elsewhere
-    ? { ...user, city: found.city, postcode: found.postcode, country: found.country, lat: undefined, lon: undefined, locationAt: new Date().toISOString() }
+    ? { ...user, address: undefined, city: found.city, postcode: found.postcode, country: found.country, locationAt: new Date().toISOString() }
     : { ...user, country: found.country, locationAt: new Date().toISOString() };
   saveUsers(users.map((u) => (u.id === userId ? next : u)));
   return `Saved: ${describePlace(next)}.`;
 }
 
-/** Saves a shared location pin: the coordinates, plus whatever the pin's own name or address says about the place. */
-export function setUserPin(userId: string, pin: { lat: number; lon: number; label?: string }): string {
+/** Saves a shared location pin as where they are, from what the pin was looked up as. */
+export function setUserLocationFromPin(userId: string, place: Omit<Place, "label">): string {
   const users = getUsers();
   const user = users.find((u) => u.id === userId);
   if (!user) return "not saved (they're not on the list)";
-  const named = pin.label ? readPlace(pin.label) : {};
-  const next: User = {
-    ...user,
-    lat: pin.lat,
-    lon: pin.lon,
-    // A pin is a new place: its coordinates, and the place its own name or address names, if it has one.
-    city: named.city,
-    postcode: named.postcode,
-    country: named.country,
-    locationAt: new Date().toISOString(),
-  };
+  const { address, city, postcode, country } = place;
+  const next: User = { ...user, address, city, postcode, country, locationAt: new Date().toISOString() };
   saveUsers(users.map((u) => (u.id === userId ? next : u)));
   return `saved as their base: ${describePlace(next)}`;
 }
