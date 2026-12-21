@@ -2,7 +2,7 @@ import type OpenAI from "openai";
 import { chatFile } from "./store.js";
 import { readSealedJson, writeSealedJson } from "./vault.js";
 
-// Lists per chat: a person's own lists in their private chat, shared lists in a group.
+// Lists per chat: a person's own lists in their private chat.
 
 type Item = { text: string; done: boolean; by: string };
 type Lists = Record<string, { name: string; items: Item[] }>;

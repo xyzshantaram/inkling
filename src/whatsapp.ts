@@ -6,7 +6,6 @@ import {
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
-  isJidGroup,
   isLidUser,
   isPnUser,
   jidDecode,
@@ -21,32 +20,28 @@ import {
 } from "baileys";
 import qrcode from "qrcode-terminal";
 import { config } from "./config.js";
-import { REPLAY_WITHIN_MS } from "./handoff.js";
 import type { Incoming } from "./agent.js";
 import { baileysLog, log } from "./log.js";
 import { describeLocation } from "./location.js";
-import { recordVote, rememberPoll } from "./polls.js";
 import { transcribe } from "./voice.js";
 
 // inkling links to WhatsApp as a "linked device", the same way WhatsApp Web does.
 
 export type InboundMessage = Incoming & {
   chatJid: string;
-  /** The sender's number, if WhatsApp tells us. Unknown senders are ignored (but still heard as group context). */
+  /** The sender's number, if WhatsApp tells us. Unknown senders are ignored. */
   phone: string | undefined;
   senderName: string;
   key: WAMessageKey;
-  /** Set for group chats. The assistant only answers when addressed: @mentioned, replied to, or called by name. */
-  group?: { addressed: boolean };
 };
 export type OnMessage = (msg: InboundMessage) => void;
 export type OnConnected = () => void;
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+/** Messages older than this aren't answered after a restart: a reply that late would be odd. */
+const REPLAY_WITHIN_MS = 30 * 60_000;
 
 let sock: WASocket | undefined;
-/** Set once this copy hands WhatsApp to a newer one (handoff.ts), so it doesn't reconnect. */
-let released = false;
 /** The current linking QR code (while not linked), shown on inkling's local-only /whatsapp page. */
 export const link: { qr?: string; connected: boolean } = { connected: false };
 // WhatsApp asks for recently sent messages again when a recipient's device fails to decrypt one.
@@ -92,7 +87,6 @@ export async function startWhatsApp(onMessage: OnMessage, onConnected?: OnConnec
         log.error(`WhatsApp logged this device out. Delete ${path.join(config.dataDir, "auth")} and restart to link again.`);
         process.exit(1);
       }
-      if (released) return;
       // Another copy of inkling connected with the same session (e.g. the new container during a deploy).
       // The newest connection wins; this one stands down instead of fighting it, which WhatsApp dislikes.
       if (code === DisconnectReason.connectionReplaced) {
@@ -121,47 +115,20 @@ export async function startWhatsApp(onMessage: OnMessage, onConnected?: OnConnec
 async function parse(socket: WASocket, m: WAMessage): Promise<InboundMessage | undefined> {
   const chatJid = m.key.remoteJid;
   if (!m.message || m.key.fromMe || !chatJid) return;
-  const isGroup = isJidGroup(chatJid);
-  if (!isGroup && !isPnUser(chatJid) && !isLidUser(chatJid)) return; // broadcasts, channels, status updates
+  if (!isPnUser(chatJid) && !isLidUser(chatJid)) return; // broadcasts, channels, status updates
 
   const content = normalizeMessageContent(m.message);
   // Several photos at once come with an empty "album" message; the photos themselves arrive separately.
   if (content?.albumMessage) return;
   rememberMedia(chatJid, m, content);
-  const author = isGroup ? [m.key.participant, m.key.participantAlt] : [m.key.remoteJid, m.key.remoteJidAlt];
-  if (content?.pollUpdateMessage) {
-    const phone = await phoneFor(socket, m.key);
-    recordVote(m, author, phone ?? author[0] ?? "someone", voterName(phone, m.pushName));
-    return;
-  }
   // Reactions, edits and deletions aren't messages to answer.
   if (content?.reactionMessage || content?.protocolMessage) return;
-  const poll = content?.pollCreationMessageV3 ?? content?.pollCreationMessageV2 ?? content?.pollCreationMessage;
-  if (poll) rememberPoll(m, author);
-  const text =
-    content?.conversation ??
-    content?.extendedTextMessage?.text ??
-    content?.imageMessage?.caption ??
-    (poll ? `(made a poll: "${poll.name}" with options ${poll.options?.map((o) => o.optionName).join(", ")})` : "");
+  const text = content?.conversation ?? content?.extendedTextMessage?.text ?? content?.imageMessage?.caption ?? "";
   const phone = await phoneFor(socket, m.key);
   const senderName = m.pushName ?? "someone";
 
   const ctx = content?.extendedTextMessage?.contextInfo ?? content?.imageMessage?.contextInfo ?? content?.audioMessage?.contextInfo;
-  // Voice notes are heard first, even in groups: saying the name has to work like typing it, and what was said is
-  // context like any other message.
   const spoken = content?.audioMessage ? await hear(socket, m, content.audioMessage.mimetype, phone) : "";
-  let group: InboundMessage["group"];
-  if (isGroup) {
-    const me = new Set([socket.user?.id, socket.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j!)));
-    const addressed =
-      nameCall().test(text) ||
-      spokenNameCall().test(spoken) ||
-      (ctx?.mentionedJid ?? []).some((j) => me.has(jidNormalizedUser(j))) ||
-      (!!ctx?.participant && me.has(jidNormalizedUser(ctx.participant)));
-    group = { addressed };
-    // Messages not meant for the assistant are only kept as short-term context, so skip downloading anything else.
-    if (!addressed) return { chatJid, phone, senderName, key: m.key, at: new Date(), text: [spoken, text].filter(Boolean).join("\n"), images: [], group };
-  }
   if (!phone) {
     log.warn({ chatJid }, "couldn't work out the sender's phone number");
     return;
@@ -223,7 +190,6 @@ async function parse(socket: WASocket, m: WAMessage): Promise<InboundMessage | u
     chatJid,
     phone,
     senderName,
-    group,
     key: m.key,
     at: new Date(Number(m.messageTimestamp ?? Date.now() / 1000) * 1000),
     text: body || (images.length ? "" : "(sent something I can't open yet, like a sticker or file)"),
@@ -233,8 +199,7 @@ async function parse(socket: WASocket, m: WAMessage): Promise<InboundMessage | u
 
 /** WhatsApp increasingly addresses people by a private "LID" instead of their number; map back to the number. */
 async function phoneFor(socket: WASocket, key: WAMessageKey): Promise<string | undefined> {
-  // In groups the sender is the participant; in one-on-one chats it's the chat itself.
-  const candidates = isJidGroup(key.remoteJid ?? "") ? [key.participant, key.participantAlt] : [key.remoteJid, key.remoteJidAlt];
+  const candidates = [key.remoteJid, key.remoteJidAlt];
   for (const jid of candidates) {
     if (jid && isPnUser(jid)) return jidDecode(jid)?.user;
   }
@@ -244,17 +209,6 @@ async function phoneFor(socket: WASocket, key: WAMessageKey): Promise<string | u
     if (pn) return jidDecode(pn)?.user;
   }
 }
-
-const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Its name or any alias as a word, anywhere: "inkling, ..." or "what do you think, inkling". */
-export const nameCall = () => new RegExp(`\\b(?:${[config.name, ...config.aliases].map(esc).join("|")})\\b`, "i");
-
-/** The same for a transcript, which sometimes splits a name in two ("ink ling"). */
-export const spokenNameCall = () => {
-  const names = [config.name, ...config.aliases];
-  const split = names.flatMap((n) => Array.from({ length: Math.max(0, n.length - 3) }, (_, i) => `${esc(n.slice(0, i + 2))}[\\s-]${esc(n.slice(i + 2))}`));
-  return new RegExp(`\\b(?:${[...names.map(esc), ...split].join("|")})\\b`, "i");
-};
 
 /** A voice note as text for the assistant: "(voice note) what they said". */
 async function hear(socket: WASocket, m: WAMessage, mimetype: string | null | undefined, phone: string | undefined): Promise<string> {
@@ -267,26 +221,6 @@ async function hear(socket: WASocket, m: WAMessage, mimetype: string | null | un
   }
 }
 
-const groups = new Map<string, { name: string; phones: string[]; fetched: number }>();
-
-/** The group's name and its members' phone numbers (cached for a few minutes). */
-export async function groupInfo(chatJid: string): Promise<{ name: string; phones: string[] }> {
-  const cached = groups.get(chatJid);
-  if (cached && Date.now() - cached.fetched < 5 * 60_000) return cached;
-  const socket = current();
-  const meta = await socket.groupMetadata(chatJid).catch(() => undefined);
-  const phones: string[] = [];
-  for (const p of meta?.participants ?? []) {
-    const pn = [p.phoneNumber, p.id].find((j) => j && isPnUser(j));
-    const resolved = pn ?? (isLidUser(p.id) ? await socket.signalRepository.lidMapping.getPNForLID(p.id) : undefined);
-    const phone = resolved ? jidDecode(resolved)?.user : undefined;
-    if (phone) phones.push(phone);
-  }
-  const info = { name: meta?.subject || "a group chat", phones, fetched: Date.now() };
-  groups.set(chatJid, info);
-  return info;
-}
-
 export async function react(chatJid: string, key: WAMessageKey, emoji: string): Promise<void> {
   await current().sendMessage(chatJid, { react: { text: emoji, key } });
 }
@@ -294,27 +228,14 @@ export async function react(chatJid: string, key: WAMessageKey, emoji: string): 
 export async function sendPoll(chatJid: string, question: string, options: string[], multiple: boolean): Promise<void> {
   const socket = current();
   const msg = await socket.sendMessage(chatJid, { poll: { name: question, values: options, selectableCount: multiple ? options.length : 1 } });
-  if (msg?.key.id && msg.message) {
-    sent.set(msg.key.id, msg.message);
-    rememberPoll(msg, [socket.user?.id, socket.user?.lid]); // keeps the secret needed to read votes
-  }
+  if (msg?.key.id && msg.message) sent.set(msg.key.id, msg.message);
 }
 
 let person: (phone: string | undefined) => { name: string; language?: string } | undefined = () => undefined;
-/** Lets the WhatsApp layer know people (from users.json): names on poll votes, languages for voice notes. */
+/** Lets the WhatsApp layer know people (from users.json): languages for voice notes. */
 export function setPersonLookup(lookup: typeof person): void {
   person = lookup;
 }
-const voterName = (phone: string | undefined, pushName: string | null | undefined) =>
-  person(phone)?.name || pushName || (phone ? `+${phone}` : "someone");
-
-/** Lets go of WhatsApp for a newer copy of inkling (handoff.ts): closes the connection and doesn't reconnect. */
-export function releaseWhatsApp(): void {
-  released = true;
-  link.connected = false;
-  sock?.end(undefined);
-}
-
 /** The assistant's own number (digits), once connected. */
 export const botPhone = () => (sock?.user?.id ? jidDecode(sock.user.id)?.user : undefined);
 
