@@ -1,21 +1,8 @@
 import pino from "pino";
-import { reportError } from "./analytics.js";
 import { config } from "./config.js";
 
 export const log = pino({
   level: config.logLevel,
-  hooks: {
-    // Every error that's logged also goes to PostHog's error tracking (scrubbed; see analytics.ts).
-    logMethod(args, method, level) {
-      if (level >= 50) {
-        const [first, second] = args as unknown[];
-        const fields = (first && typeof first === "object" && !(first instanceof Error) ? first : {}) as { err?: unknown; chat?: string };
-        const where = typeof second === "string" ? second : typeof first === "string" ? first : "error";
-        reportError(fields.err ?? (first instanceof Error ? first : new Error(where)), where, fields.chat);
-      }
-      return method.apply(this, args);
-    },
-  },
   transport: process.stdout.isTTY ? { target: "pino-pretty", options: { ignore: "pid,hostname" } } : undefined,
 });
 

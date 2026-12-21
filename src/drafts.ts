@@ -1,10 +1,10 @@
-// Things waiting for a person's yes before they happen: a WhatsApp message as them, an email, a Google invite,
-// the final step on a website (pay, book, submit), or a change to the assistant itself. Code shows them exactly what will happen; confirm_send (agent.ts) only acts in a
-// later message that starts with a yes, before the draft expires. Kept in memory, one per person.
+// Things waiting for a person's yes before they happen: an email, a Google invite, or a change to the assistant
+// itself. Code shows them exactly what will happen; confirm_send (agent.ts) only acts in a later message that starts
+// with a yes, before the draft expires. Kept in memory, one per person.
 
 export type Draft = {
-  kind: "whatsapp" | "email" | "invite" | "change" | "deploy" | "undo" | "web";
-  /** WhatsApp jid, email address, event id or change id. */
+  kind: "email" | "invite" | "change" | "deploy" | "undo";
+  /** Email address, event id or change id. */
   to: string;
   name: string;
   subject?: string;
