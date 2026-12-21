@@ -41,7 +41,7 @@ ever replies to people on your list.
   and manage Google Tasks; see, add and change Calendar events ("add the location", "move it to 12"); Google Calendar
   "add to calendar" links; Google invites by email; and emails from your Gmail.
 - **Lists** (shopping, packing), birthdays and yearly dates, **watches** ("tell me when tickets go on sale"), a daily
-  **morning brief**, shared location pins that update a saved city, postcode and country, so "near me" works.
+  **morning brief**, shared location pins, and a saved address, city, postcode and country so "near me" works.
 - **Resends** a photo, GIF, video or sticker from the chat as a fresh message, not "Forwarded".
 - **Changes itself** (optional): the owner can ask for a change in a private chat. After a yes, Claude Code makes it
   on GitHub; you get a summary, and after a second yes it's merged and deployed, with an automatic rollback if it
