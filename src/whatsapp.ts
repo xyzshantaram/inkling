@@ -19,7 +19,7 @@ import {
   type WASocket,
 } from "baileys";
 import qrcode from "qrcode-terminal";
-import { config } from "./config.js";
+import { config, setUserPin, type User } from "./config.js";
 import type { Incoming } from "./agent.js";
 import { baileysLog, log } from "./log.js";
 import { describeLocation } from "./location.js";
@@ -181,7 +181,9 @@ async function parse(socket: WASocket, m: WAMessage): Promise<InboundMessage | u
     const lon = pin.degreesLongitude;
     const named = "name" in pin && pin.name ? `${pin.name}${"address" in pin && pin.address ? `, ${pin.address}` : ""}` : "";
     const area = await describeLocation(lat, lon);
-    place = `(shared a location pin: ${[named, area].filter(Boolean).join(", ")} [${lat.toFixed(5)}, ${lon.toFixed(5)}])`;
+    const who = person(phone);
+    const saved = who ? `; ${setUserPin(who.id, { lat, lon, label: named })}` : "";
+    place = `(shared a location pin: ${[named, area].filter(Boolean).join(", ")} [${lat.toFixed(5)}, ${lon.toFixed(5)}]${saved})`;
   }
 
   const replyNote = quotedKind && !quotedNote ? `(replying to a ${quotedKind})` : "";
@@ -231,7 +233,7 @@ export async function sendPoll(chatJid: string, question: string, options: strin
   if (msg?.key.id && msg.message) sent.set(msg.key.id, msg.message);
 }
 
-let person: (phone: string | undefined) => { name: string; language?: string } | undefined = () => undefined;
+let person: (phone: string | undefined) => User | undefined = () => undefined;
 /** Lets the WhatsApp layer know people (from users.json): languages for voice notes. */
 export function setPersonLookup(lookup: typeof person): void {
   person = lookup;

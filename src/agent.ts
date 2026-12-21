@@ -183,11 +183,13 @@ const recommendTool: OpenAI.Responses.FunctionTool = {
 const setLocationTool: OpenAI.Responses.FunctionTool = {
   type: "function",
   name: "set_location",
-  description: "Save where the person is based (their city, or a postcode if they give one) so local answers use it from now on.",
+  description:
+    "Save where the person is based, from what they said: a city, a postcode, a country, or several at once " +
+    "('Kigali', 'Rwanda', '560087 Bengaluru', 'Kigali, Rwanda'). Local answers use it from then on.",
   strict: true,
   parameters: {
     type: "object",
-    properties: { place: { type: "string", description: 'A city or area like "Toronto", or a postcode like "M1 1AE".' } },
+    properties: { place: { type: "string", description: "Where they are, in their own words." } },
     required: ["place"],
     additionalProperties: false,
   },
@@ -487,7 +489,8 @@ How to text:
 - Reply in the language the person writes or speaks in.
 - When someone just says thanks, ok, or shares good news, react with an emoji (react tool) and send no text at all.
 - Slow requests get an acknowledgement reaction automatically, so don't react just to acknowledge; get on with the work.
-- Messages start with a timestamp in ${user.name}'s time zone (${user.timezone}). Use it for dates and times, and never repeat it back.${user.language ? `\n- ${user.name} usually speaks ${user.language}.` : ""}${user.city ? `\n- ${user.name} is based in ${user.postcode ? `${user.postcode}, ` : ""}${user.city}; "here" or "near me" means there.` : `\n- You don't know where ${user.name} is based. If you need it for something local ("near me", "around here"), ask for their city (or a postcode) and save it with set_location.`}
+- Messages start with a timestamp in ${user.name}'s time zone (${user.timezone}). Use it for dates and times, and never repeat it back.${user.language ? `\n- ${user.name} usually speaks ${user.language}.` : ""}${user.city || user.postcode || user.country || user.lat != null ? `\n- ${user.name} is based in ${[user.city, user.postcode, user.country].filter(Boolean).join(", ") || `${user.lat!.toFixed(4)}, ${user.lon!.toFixed(4)}`}; "here" or "near me" means there.` : `\n- You don't know where ${user.name} is based. If you need it for something local ("near me", "around here"), ask.`}
+- When they say where they are ("I'm in Kigali", "back in India now"), save it with set_location. A location pin they share is saved for you: say what was saved in a few words, so they can correct it.
 - Messages marked (voice note) were spoken and transcribed, so allow for transcription mistakes.
 
 What you can do:
