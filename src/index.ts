@@ -1,4 +1,4 @@
-import { config, findUserByPhone, getUsers, type User } from "./config.js";
+import { config, findUserByPhone, getUsers, setUserLocation, type User } from "./config.js";
 import { respond, type Chat, type ChatActions, type Incoming } from "./agent.js";
 import { disconnectGoogle, googleAccounts, googleConfigured, googleConnectLink, serviceNames } from "./google.js";
 import { log } from "./log.js";
@@ -106,6 +106,7 @@ function chatActions(chat: Chat, chatJid: string, key?: WAMessageKey): ChatActio
     sendGoogleLink: async () => {
       await sendGoogleLink(user, chatJid);
     },
+    setLocation: async (place) => setUserLocation(user.id, place),
     send: (text) => sendText(chatJid, text),
     sendImage: (image, caption) => sendImage(chatJid, image, caption),
     sendFile: (data, fileName, caption) => sendDocument(chatJid, data, fileName, "text/plain", caption),

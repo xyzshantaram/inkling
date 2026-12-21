@@ -95,6 +95,8 @@ export type ChatActions = {
   poll(question: string, options: string[], multiple: boolean): Promise<void>;
   /** Sends the person their own Google sign-in link as a separate message. */
   sendGoogleLink(): Promise<void>;
+  /** Saves where the person is based. Returns a description of what was saved. */
+  setLocation(place: string): Promise<string>;
   /** Sends one message to this chat right away (used for recommendations, one option per message). */
   send(text: string): Promise<void>;
   sendImage(image: Buffer, caption?: string): Promise<void>;
@@ -174,6 +176,19 @@ const recommendTool: OpenAI.Responses.FunctionTool = {
       },
     },
     required: ["intro", "items"],
+    additionalProperties: false,
+  },
+};
+
+const setLocationTool: OpenAI.Responses.FunctionTool = {
+  type: "function",
+  name: "set_location",
+  description: "Save where the person is based (their city, or a postcode if they give one) so local answers use it from now on.",
+  strict: true,
+  parameters: {
+    type: "object",
+    properties: { place: { type: "string", description: 'A city or area like "Toronto", or a postcode like "M1 1AE".' } },
+    required: ["place"],
     additionalProperties: false,
   },
 };
@@ -472,7 +487,7 @@ How to text:
 - Reply in the language the person writes or speaks in.
 - When someone just says thanks, ok, or shares good news, react with an emoji (react tool) and send no text at all.
 - Slow requests get an acknowledgement reaction automatically, so don't react just to acknowledge; get on with the work.
-- Messages start with a timestamp in ${user.name}'s time zone (${user.timezone}). Use it for dates and times, and never repeat it back.${user.language ? `\n- ${user.name} usually speaks ${user.language}.` : ""}${user.city ? `\n- ${user.name} is based in ${user.postcode ? `${user.postcode}, ` : ""}${user.city}; "here" or "near me" means there.` : `\n- You don't know where ${user.name} is based. If you need it for something local ("near me", "around here"), ask for their postcode (or city if they're abroad).`}
+- Messages start with a timestamp in ${user.name}'s time zone (${user.timezone}). Use it for dates and times, and never repeat it back.${user.language ? `\n- ${user.name} usually speaks ${user.language}.` : ""}${user.city ? `\n- ${user.name} is based in ${user.postcode ? `${user.postcode}, ` : ""}${user.city}; "here" or "near me" means there.` : `\n- You don't know where ${user.name} is based. If you need it for something local ("near me", "around here"), ask for their city (or a postcode) and save it with set_location.`}
 - Messages marked (voice note) were spoken and transcribed, so allow for transcription mistakes.
 
 What you can do:
@@ -607,6 +622,7 @@ export async function respond(chat: Chat, batch: Incoming[], actions: ChatAction
     ...(accounts.some((a) => a.gmail) ? [sendEmailTool] : []),
     ...(user.owner && changesEnabled() ? selfChangeTools : []),
     ...((user.owner && changesEnabled()) || accounts.some((a) => a.gmail || a.calendar) ? [confirmTool] : []),
+    setLocationTool,
     ...reminderTools,
   ];
   // Built once per turn so it stays identical across every step (and cacheable).
@@ -902,6 +918,8 @@ async function runTool(
         saveUsers(getUsers().map((u) => (u.id === chat.user.id ? { ...u, briefTime: time } : u)));
         return output(time ? `Morning brief set for ${time} every day.` : "Morning brief turned off.");
       }
+      case "set_location":
+        return output(await actions.setLocation(String(args.place)));
       case "share_event": {
         const link = googleCalendarUrl({
           title: noDashes(String(args.title)),
