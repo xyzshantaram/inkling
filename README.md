@@ -74,10 +74,10 @@ number on a phone you control, and a computer or server to run it on. Google is 
 ### The quick way: let a coding agent do it
 
 A coding agent such as [Claude Code](https://claude.com/claude-code) can do most of the setup below: the repo's
-`CLAUDE.md` (also `AGENTS.md`) tells it how inkling fits together. Open it in the cloned repo and paste:
+`AGENTS.md` tells it how inkling fits together. Open it in the cloned repo and paste:
 
 ```text
-Set up inkling in this repository for me. Read CLAUDE.md and README.md first, then follow the README's Setup:
+Set up inkling in this repository for me. Read AGENTS.md and README.md first, then follow the README's Setup:
 1. Check Bun 1.2+ and run bun install.
 2. Create .env from .env.example and generate INKLING_SECRET_KEY with `openssl rand -base64 32`. Ask me for anything
    you can't create yourself (the model provider's keys) and never print secrets back to me.

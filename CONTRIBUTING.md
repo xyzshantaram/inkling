@@ -8,7 +8,7 @@ Thanks for wanting to help. inkling is a small personal project, so keep changes
   number. Never run anything that sends messages, emails or invites to real people as a test.
 - **Style:** TypeScript, ESM, small modules, short comments that say why, no framework. Match what's there.
   User-facing text never uses em dashes.
-- **Design principles:** read the "Design principles" section of [CLAUDE.md](CLAUDE.md). Pull requests that weaken
+- **Design principles:** read the "Design principles" section of [AGENTS.md](AGENTS.md). Pull requests that weaken
   them (confirmations before sending as someone, encryption at rest) won't be merged.
 - **Secrets:** never commit `.env`, anything from `data/`, real phone numbers or email addresses. Use the fake
   numbers from `users.example.json` (`4477009000xx`) in examples.
