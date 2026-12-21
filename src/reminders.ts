@@ -13,7 +13,7 @@ export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly";
 type Reminder = {
   id: string;
   chatJid: string;
-  /** Who set it, shown in group reminders. */
+  /** Who set it. */
   by: string;
   text: string;
   /** Next time it fires (UTC ISO). */
@@ -72,8 +72,8 @@ function nextDue(r: Reminder): string | undefined {
   return zonedToUtc(`${d.toISOString().slice(0, 10)}T${time}`, r.timeZone).toISOString();
 }
 
-/** Sends reminders as they come due. `isGroup` decides whether to say who set it. */
-export function startReminders(send: (chatJid: string, text: string, urgent: boolean) => Promise<void>, isGroup: (chatJid: string) => boolean): void {
+/** Sends reminders as they come due. */
+export function startReminders(send: (chatJid: string, text: string, urgent: boolean) => Promise<void>): void {
   let running = false;
   setInterval(async () => {
     if (running) return;
@@ -81,7 +81,7 @@ export function startReminders(send: (chatJid: string, text: string, urgent: boo
     try {
       const now = Date.now();
       for (const r of load().filter((r) => new Date(r.due).getTime() <= now)) {
-        await send(r.chatJid, `⏰ ${r.text}${isGroup(r.chatJid) ? ` (from ${r.by})` : ""}`, Boolean(r.urgent));
+        await send(r.chatJid, `⏰ ${r.text}`, Boolean(r.urgent));
         const next = nextDue(r);
         // Re-read before writing so a reminder added while sending isn't lost.
         save(load().flatMap((x) => (x.id !== r.id || x.chatJid !== r.chatJid ? [x] : next ? [{ ...x, due: next }] : [])));
