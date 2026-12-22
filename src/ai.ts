@@ -8,6 +8,7 @@ import { config } from "./config.js";
 
 let client: OpenAI | undefined;
 let audioClient: OpenAI | undefined;
+let openRouterClient: OpenAI | undefined;
 
 /** A key from the environment, or a plain error saying which one is missing. */
 function key(name: string): string {
@@ -112,4 +113,21 @@ export function media(): { kind: "openai"; client: OpenAI } {
     audioClient = new OpenAI({ baseURL: config.audioBaseUrl, apiKey: config.audioKey || "none" });
   }
   return { kind: "openai", client: audioClient };
+}
+
+/**
+ * Where voice notes are transcribed, and with which model: the audio path above (OpenAI's gpt-4o-transcribe by
+ * default), or OpenRouter's speech-to-text API for Qwen3 ASR (voice.ts). OpenRouter takes OpenAI-style multipart
+ * uploads there, so the same call works with only a different base URL, key and model. Spoken replies never come
+ * from here: they stay on media(), since OpenRouter is used for transcription only.
+ */
+export function transcription(): { client: OpenAI; model: string } {
+  if (config.transcribeProvider === "openrouter") {
+    if (!config.openRouterKey) {
+      throw new Error("Set OPENROUTER_API_KEY in .env (voice notes go to OpenRouter's Qwen3 ASR)");
+    }
+    openRouterClient ??= new OpenAI({ baseURL: config.openRouterBaseUrl, apiKey: config.openRouterKey });
+    return { client: openRouterClient, model: config.transcribeModel };
+  }
+  return { client: media().client, model: config.transcribeModel };
 }
