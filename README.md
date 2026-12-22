@@ -31,9 +31,11 @@ ever replies to people on your list.
   Slow requests get a fitting emoji reaction within a second or two, then the answer. Saved notes carry the date
   they were saved (newer wins) and are tidied once a day; older messages are summarised into a running recap and can
   be searched ("what was that dentist called?").
-- **See photos and understand voice notes** (gpt-4o-transcribe, with a per-person language hint, or Qwen3 ASR 1.7B on
-  OpenRouter with `INKLING_TRANSCRIBE_PROVIDER=openrouter`). With an ElevenLabs key (`INKLING_ELEVENLABS_API_KEY`), a
-  short reply to a voice note comes back as a voice note, and spoken reminders use that voice.
+- **See photos and understand voice notes** (Qwen3 ASR 1.7B on OpenRouter by default, with a per-person language
+  hint, or gpt-4o-transcribe with `INKLING_TRANSCRIBE_PROVIDER=audio`). With an ElevenLabs key
+  (`INKLING_ELEVENLABS_API_KEY`), a short reply to a voice note comes back as a voice note, and spoken reminders use
+  that voice. A voice note that can't be transcribed (no `OPENROUTER_API_KEY`, say) gets a short message in the chat
+  saying what to set.
 - **Reminders** ("remind me at 6", "every Monday at 9"; urgent ones also arrive as a spoken voice note), WhatsApp
   **polls**, and emoji reactions.
 - **Google**, with several accounts per person (`/connect google`, `/google`, `/disconnect google [email]`): search
@@ -109,12 +111,13 @@ from their catalogue works (`deepseek/deepseek-v4-pro`, `z-ai/glm-5.3-flash`, `Q
 
 **What changes with each provider:**
 
-- **Voice notes** use OpenAI's audio models (`gpt-4o-transcribe`, `gpt-4o-mini-tts`). With `openai` that's the chat
-  account; with a chat provider that has no audio API (`deepseek`, `commandcode`) they go to a separate one:
-  `INKLING_AUDIO_PROVIDER=openai` (default, with `OPENAI_API_KEY`) or `=compatible` (with `INKLING_AUDIO_BASE_URL`
-  and `INKLING_AUDIO_API_KEY`). `INKLING_AUDIO_PROVIDER=none` turns them off. Transcription can go to OpenRouter's
-  Qwen3 ASR instead, with `INKLING_TRANSCRIBE_PROVIDER=openrouter` and `OPENROUTER_API_KEY`; spoken replies stay on
-  the audio path either way.
+- **Voice notes** are transcribed with OpenRouter's Qwen3 ASR by default (`INKLING_TRANSCRIBE_PROVIDER=openrouter`,
+  `OPENROUTER_API_KEY`). `INKLING_TRANSCRIBE_PROVIDER=audio` uses OpenAI's audio models (`gpt-4o-transcribe`)
+  instead: with `openai` that's the chat account; with a chat provider that has no audio API (`deepseek`,
+  `commandcode`) they go to a separate one, `INKLING_AUDIO_PROVIDER=openai` (default, with `OPENAI_API_KEY`) or
+  `=compatible` (with `INKLING_AUDIO_BASE_URL` and `INKLING_AUDIO_API_KEY`). `INKLING_AUDIO_PROVIDER=none` turns the
+  audio path off. Spoken replies (`gpt-4o-mini-tts`, or ElevenLabs when its key is set) always use the audio path,
+  whichever way transcription goes.
 - **`compatible`, `deepseek` and `commandcode`** get plain requests: no reasoning effort, encrypted reasoning, prompt
   cache key or reply verbosity, because a field a server doesn't know fails the whole request. DeepSeek and Command
   Code also get JSON mode instead of a JSON schema for the few replies that ask for one.
