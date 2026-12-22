@@ -9,6 +9,7 @@ import { handleList, listTools } from "./lists.js";
 import { handleWatch, watchTools } from "./watches.js";
 import { config, describePlace, getUsers, saveUsers, type User } from "./config.js";
 import { bashTool, runBash } from "./bash.js";
+import { bunTool, runBun } from "./bun.js";
 import { callGmailTool, gmailTools, sendEmail } from "./gmail.js";
 import { callWorkspaceTool, workspaceTools } from "./gdrive.js";
 import { googleAccounts, googleConfigured } from "./google.js";
@@ -509,7 +510,7 @@ What you can do:
     ? "\n- You can change your own code. When they ask for a change to how you work (a feature, a fix, different behaviour), use change_myself. Never say a change is done or live unless a message from your change tracker said so; my_changes shows where each one is."
     : ""
 }
-${user.owner && config.sandbox.enabled ? "\n- Run shell commands with bash, in a sandbox with a scratch directory of its own for this chat and no way into your own code or data. Files it makes stay there between turns." : ""}
+${user.owner && config.sandbox.enabled ? "\n- Run shell commands with bash, or a real script with bun (docx, xlsx and data munging), in a sandbox with a scratch directory of its own for this chat and no way into your own code or data. Files they make stay there between turns." : ""}
 - Lists (shopping, packing, to-dos) with list_add, list_show and list_update.
 - Birthdays and yearly dates with date_add; you'll remind them beforehand and on the day.
 - Keep an eye on things with watch_add ("tell me when tickets go on sale", "if this drops under £100"); you'll check and message when it changes.
@@ -625,7 +626,7 @@ export async function respond(chat: Chat, batch: Incoming[], actions: ChatAction
     shareEventTool,
     fileTool,
     resendTool,
-    ...(user.owner && config.sandbox.enabled ? [bashTool] : []),
+    ...(user.owner && config.sandbox.enabled ? [bashTool, bunTool] : []),
     ...listTools,
     ...dateTools,
     ...watchTools,
@@ -968,6 +969,9 @@ async function runTool(
       case "bash":
         if (!chat.user.owner || !config.sandbox.enabled) return output("Not available here.");
         return output(await runBash(chat.id, args, turnStart));
+      case "bun":
+        if (!chat.user.owner || !config.sandbox.enabled) return output("Not available here.");
+        return output(await runBun(chat.id, args, turnStart));
       case "send_poll": {
         const options = ((args.options as string[]) ?? []).map((o) => noDashes(o.trim())).filter(Boolean).slice(0, 12);
         if (options.length < 2) return output("A poll needs at least two options.");

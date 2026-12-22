@@ -1,16 +1,13 @@
 import type OpenAI from "openai";
 import { config } from "./config.js";
-import { log } from "./log.js";
-import { grantedPaths, landrunArgs, refusedPaths, runInSandbox, sandboxIdentity, sandboxReady, type Identity } from "./sandbox.js";
-import { clipForTranscript, pruneResults, saveResult, scratchFor, sweepIdle, TRANSCRIPT_TOKENS } from "./scratch.js";
+import { chatSandbox, kilobytes, runJob } from "./exec.js";
+import type { Identity } from "./sandbox.js";
+import { TRANSCRIPT_TOKENS } from "./scratch.js";
 
 /**
  * The bash tool: a shell in the sandbox, starting in this chat's own scratch directory. The transcript gets the
  * start and end of the output and the path of the file holding all of it; nothing here writes a summary of it.
  */
-
-const kilobytes = (bytes: number): string =>
-  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
 
 export const bashTool: OpenAI.Responses.FunctionTool = {
   type: "function",
@@ -38,54 +35,22 @@ export const bashTool: OpenAI.Responses.FunctionTool = {
   },
 };
 
-/** What the model sees in place of the whole output. */
-function describe(run: Awaited<ReturnType<typeof runInSandbox>>, file: string): string {
-  const how =
-    run.stopped === "timeout"
-      ? "stopped: it ran too long"
-      : run.stopped === "output"
-        ? "stopped: it printed too much"
-        : `exit ${run.code ?? "none"}`;
-  const body = [run.stdout, run.stderr ? `--- stderr ---\n${run.stderr}` : ""].filter(Boolean).join("\n");
-  const clipped = clipForTranscript(body);
-  return [`${how} · ${run.ms}ms · whole output in ${file}`, clipped || "(no output)"].join("\n\n");
-}
+/** The command in a call, trimmed, or "" when there isn't one. */
+const commandOf = (args: Record<string, unknown>): string => (typeof args.command === "string" ? args.command.trim() : "");
 
 export async function runBash(chatId: string, args: Record<string, unknown>, turnStart: number): Promise<string> {
-  if (!config.sandbox.enabled) return "The sandbox is turned off here.";
-  const identity = sandboxIdentity();
-  if ("error" in identity) return `The sandbox isn't ready: ${identity.error}.`;
-  return runBashAs(identity, chatId, args, turnStart);
+  const command = commandOf(args);
+  if (!command) return "Give a command to run.";
+  const sandbox = chatSandbox(chatId);
+  if ("error" in sandbox) return sandbox.error;
+  return runJob(sandbox, chatId, { command }, args.timeout_seconds, turnStart, "bash");
 }
 
 /** The same, with the sandbox user already worked out, so a check can run it as whoever is running the check. */
 export async function runBashAs(identity: Identity, chatId: string, args: Record<string, unknown>, turnStart: number): Promise<string> {
-  const command = typeof args.command === "string" ? args.command.trim() : "";
+  const command = commandOf(args);
   if (!command) return "Give a command to run.";
-  const refused = refusedPaths(grantedPaths());
-  if (refused.length) {
-    log.warn({ paths: refused }, "sandbox paths refused: they would expose the app or its data");
-    return `The sandbox isn't ready: ${refused.join(", ")} would let a command read the app directory or the data directory. Take it out of INKLING_SANDBOX_RO and INKLING_SANDBOX_ROX, or move the app or its data.`;
-  }
-  const asked = typeof args.timeout_seconds === "number" && Number.isFinite(args.timeout_seconds) ? args.timeout_seconds : 0;
-  const timeoutMs = Math.min(Math.max(asked > 0 ? asked * 1000 : config.sandbox.timeoutMs, 1000), config.sandbox.maxTimeoutMs);
-
-  const dirs = scratchFor(chatId, identity);
-  const notReady = sandboxReady(identity, dirs.work);
-  if (notReady) return `The sandbox isn't ready: ${notReady}.`;
-  sweepIdle(chatId, config.sandbox.idleDays);
-  const run = await runInSandbox({
-    args: landrunArgs({ command, dirs, identity, network: config.sandbox.network }),
-    cwd: dirs.work,
-    identity,
-    timeoutMs,
-    outputBytes: config.sandbox.outputBytes,
-  });
-  // Logged without the command itself, like every other tool call.
-  log.info({ chat: chatId, tool: "bash", code: run.code, ms: run.ms, stopped: run.stopped }, "bash");
-
-  const file = saveResult(chatId, dirs, run, command, identity);
-  // Only what this turn didn't write can be evicted; the file just made is part of this turn.
-  pruneResults(dirs, config.sandbox.scratchBytes, turnStart);
-  return describe(run, file.path);
+  const sandbox = chatSandbox(chatId);
+  if ("error" in sandbox) return sandbox.error;
+  return runJob({ identity, dirs: sandbox.dirs }, chatId, { command }, args.timeout_seconds, turnStart, "bash");
 }
