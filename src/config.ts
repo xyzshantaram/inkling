@@ -87,12 +87,13 @@ const Audio = z.enum(["openai", "compatible", "none"]);
 const audioProvider = Audio.parse(process.env.INKLING_AUDIO_PROVIDER ?? (provider === "compatible" ? "compatible" : "openai"));
 
 /**
- * Where voice notes are transcribed. "audio" is the OpenAI-style audio path above (gpt-4o-transcribe by default).
- * "openrouter" sends them to OpenRouter's speech-to-text API instead, the only route to Qwen3 ASR; spoken replies
- * still go to the audio path, since OpenRouter is used here for transcription only.
+ * Where voice notes are transcribed. "openrouter" sends them to OpenRouter's speech-to-text API, the default and the
+ * only route to Qwen3 ASR. "audio" is the OpenAI-style audio path above (gpt-4o-transcribe by default), kept for
+ * anyone who would rather use that account; spoken replies always go to the audio path, since OpenRouter is used
+ * here for transcription only.
  */
 const Transcribe = z.enum(["audio", "openrouter"]);
-const transcribeProvider = Transcribe.parse(process.env.INKLING_TRANSCRIBE_PROVIDER ?? "audio");
+const transcribeProvider = Transcribe.parse(process.env.INKLING_TRANSCRIBE_PROVIDER ?? "openrouter");
 
 export const config = {
   /** What the assistant is called. */
