@@ -85,7 +85,8 @@ export function sandboxIdentity(): Identity | { error: string } {
 const baseRox = SYSTEM_ROX.filter((p) => existsSync(p));
 const baseRo = SYSTEM_RO.filter((p) => existsSync(p));
 
-const inside = (child: string, parent: string): boolean => {
+/** Whether a path is a directory itself, or inside it. */
+export const inside = (child: string, parent: string): boolean => {
   const rel = path.relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 };
@@ -141,11 +142,15 @@ export function sandboxReady(identity: Identity, work: string): string | undefin
 }
 
 export type SandboxCall = {
-  command: string;
   dirs: { work: string; tmp: string; out: string };
   identity: Identity;
   network: boolean;
-};
+} & (
+  /** A shell command, run by the sandbox's shell. */
+  | { command: string }
+  /** Or a program with its arguments, run as it is, with no shell in between. */
+  | { argv: string[] }
+);
 
 /**
  * The environment the command gets. landrun passes nothing on its own, so inkling's secrets don't leak in. The one
@@ -159,6 +164,9 @@ export function sandboxEnv(dirs: SandboxCall["dirs"]): Record<string, string> {
     PATH: "/opt/inkling-tools/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
     LANG: "C.UTF-8",
     TERM: "dumb",
+    // The packages a script may import: the image installs docx, xlsx and mammoth in here, outside the app's own
+    // node_modules, which the sandbox can't read. A bun add in the chat's own directory still wins over these.
+    NODE_PATH: "/opt/inkling-tools/lib/node_modules",
   };
   for (const pair of config.sandbox.env) {
     const at = pair.indexOf("=");
@@ -182,7 +190,7 @@ export function landrunArgs(call: SandboxCall): string[] {
   args.push("--rw", call.dirs.work, "--rw", call.dirs.tmp);
   if (call.network) args.push("--unrestricted-network");
   for (const [key, value] of Object.entries(sandboxEnv(call.dirs))) args.push("--env", `${key}=${value}`);
-  args.push("--", config.sandbox.shell, "-c", call.command);
+  args.push("--", ...("argv" in call ? call.argv : [config.sandbox.shell, "-c", call.command]));
   return args;
 }
 

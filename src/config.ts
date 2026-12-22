@@ -162,6 +162,8 @@ export const config = {
     uid: process.env.INKLING_SANDBOX_UID ? Number(process.env.INKLING_SANDBOX_UID) : undefined,
     gid: process.env.INKLING_SANDBOX_GID ? Number(process.env.INKLING_SANDBOX_GID) : undefined,
     shell: process.env.INKLING_SANDBOX_SHELL || "/bin/bash",
+    /** The bun the bun tool runs scripts with: a name on the sandbox's PATH, or a path the sandbox may execute. */
+    bun: process.env.INKLING_SANDBOX_BUN || "bun",
     /** Where each chat's scratch directory lives. In data/ by default, so it survives a restart. */
     dir: path.resolve(process.env.INKLING_SANDBOX_DIR || path.join(dataDir, "sandbox")),
     /** No network unless this is set. With it, a command can reach out (and DNS needs it). */
