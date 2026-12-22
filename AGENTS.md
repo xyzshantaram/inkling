@@ -28,8 +28,8 @@ feature list, setup and security model.
 | `index.ts` | Entry point: message queues per chat, slash commands, chat actions, scheduler and reminders, startup |
 | `whatsapp.ts` | The assistant's own WhatsApp (Baileys): parsing messages, polls, reactions, voice notes, images, sending |
 | `agent.ts` | One model turn: system prompt, tools, the tool loop (streamed Responses API), reply clean-up, drafts and `confirm_send` |
-| `ai.ts` | The model provider (`INKLING_AI_PROVIDER`): `responses()` for every model call, `tuned()` for provider extras (reasoning effort, encrypted reasoning, caching), `media()` for voice |
-| `chat.ts` | The Chat Completions adapter (DeepSeek, Command Code): translates a Responses request into chat messages and tool_calls and the reply back into output items, streaming included, so nothing above `ai.ts` knows which API is in use |
+| `ai.ts` | The model provider (`INKLING_AI_PROVIDER`): `responses()` for every model call, `tuned()` for provider extras (reasoning effort, encrypted reasoning, caching), `media()` for voice, `transcription()` for where voice notes are transcribed |
+| `chat.ts` | The Chat Completions adapter (DeepSeek, Command Code): translates a Responses request into chat messages and tool_calls and the reply back into output items, streaming included, so nothing above `ai.ts` knows which API is in use. Both providers run with thinking off (config.ts `thinkingOff`) |
 | `google.ts`, `gmail.ts`, `calendar.ts` | Google OAuth (several accounts per person), Gmail tools and sending, Calendar tools and invites |
 | `gdrive.ts` | Google Drive (search, read Docs/Sheets/Slides/text), Docs and Sheets (create, append), Tasks |
 | `sandbox.ts`, `scratch.ts`, `bash.ts` | The bash tool's sandbox: landrun's arguments and the unix user commands run as (`sandbox.ts`), a chat's scratch directory and the saved tool output with its size cap (`scratch.ts`), and the tool itself, owner only (`bash.ts`) |
@@ -39,7 +39,8 @@ feature list, setup and security model.
 | `store.ts`, `vault.ts`, `secrets.ts` | Per-chat history and memory; encrypted JSON files (AES-256-GCM, `INKLING_SECRET_KEY`) |
 | `memory.ts` | Longer memory: archived turns and their running recap (the first message of each turn), `recall` keyword search over them, dated notes, a daily tidy of notes (backup in `memory-before-tidy`) |
 | `schedule.ts` | Jobs the assistant runs itself: morning brief, dates, watches (prompts starting "(automatic") |
-| others | `reminders`, `lists`, `dates`, `watches`, `voice` (gpt-4o-transcribe in; out with ElevenLabs when `INKLING_ELEVENLABS_API_KEY` is set, else gpt-4o-mini-tts: urgent reminders, and short replies to voice notes come back as voice notes), `location`, `text`, `time`, `log` |
+| `skills.ts` | Skills in `skills/<name>/SKILL.md`: the one-line index in the instructions, and the `skill` tool that reads a body |
+| others | `reminders`, `lists`, `dates`, `watches`, `voice` (Qwen3 ASR on OpenRouter by default, or gpt-4o-transcribe with `INKLING_TRANSCRIBE_PROVIDER=audio`, and a short warning in the chat when transcription has no key; out with ElevenLabs when `INKLING_ELEVENLABS_API_KEY` is set, else gpt-4o-mini-tts: urgent reminders, and short replies to voice notes come back as voice notes), `location`, `text`, `time`, `log` |
 
 Data (`data/` by default, `INKLING_DATA_DIR` elsewhere; all gitignored): `users.json` (people, picked up without a
 restart), `auth/` (the assistant's WhatsApp session), `users/<id>/` (history, memory, Google tokens, archive and
