@@ -35,11 +35,12 @@ function asInput(item: OpenAI.Responses.ResponseOutputItem): Input {
  * A quick, cheap first look at the message: does answering it need slow work (email, calendar, files)?
  * If so, the best-fitting emoji is sent as a reaction straight away, like a person saying "on it".
  */
-async function quickAck(text: string): Promise<{ react: boolean; emoji: string }> {
+async function quickAck(text: string, chat: string): Promise<{ react: boolean; emoji: string }> {
   const res = await responses().create({
     model: config.model,
     ...tuned("minimal"),
     store: false,
+    session: chat,
     instructions:
       "You triage WhatsApp messages sent to an assistant. Decide if answering needs a slow lookup: checking email " +
       "or calendar, searching their files, setting reminders. Small talk, thanks and simple questions don't. If it does, choose the one " +
@@ -668,7 +669,7 @@ export async function respond(chat: Chat, batch: Incoming[], actions: ChatAction
     ack.done = true;
     actions.react(emoji).catch((err) => log.warn({ err }, "couldn't send acknowledgement reaction"));
   };
-  void quickAck(messages)
+  void quickAck(messages, chat.id)
     // Just the emoji: some models add a word ("📅 plans").
     .then((r) => r.react && r.emoji.trim() && acknowledge(r.emoji.trim().split(/\s+/)[0]))
     .catch((err) => log.warn({ err }, "quick acknowledgement check failed"));
@@ -686,6 +687,8 @@ export async function respond(chat: Chat, batch: Incoming[], actions: ChatAction
         tools,
         // Nothing is stored on the provider's side; reasoning comes back encrypted so the turn can continue.
         store: false,
+        // A stable id for this conversation, for providers that want one on every request.
+        session: chat.id,
         ...tuned(config.effort, { carry: true, cacheKey: `inkling-${chat.id}`, terse: true }),
       });
       // Streaming shows the moment a tool starts, so the acknowledgement lands within a second or two.
