@@ -72,9 +72,9 @@ WhatsApp profile photo when it connects (once per image), and `INKLING_NAME` its
 
 - Optional, and off unless `INKLING_GITHUB_REPO` and `INKLING_GITHUB_TOKEN` are both set. There is no default repo.
 - In a private chat, the owner asks for a change; the assistant (`change_myself`) shows the request and waits for a
-  yes, then `changes.ts` starts the change workflow. There, Claude Code (claude-code-action, via the
-  `CLAUDE_CODE_OAUTH_TOKEN` repository secret) edits the code and writes `.inkling/summary.md`; the workflow itself
-  typechecks, refuses changes to `.github/`, `.env` or `data/`, commits to `inkling/<id>` and opens a pull request.
+  yes, then `changes.ts` starts the change workflow. There, Claude Code (claude-code-action) edits the code and
+  writes `.inkling/summary.md`; the workflow itself typechecks, refuses changes to `.github/`, `.env` or `data/`,
+  commits to `inkling/<id>` and opens a pull request.
 - The assistant polls GitHub every minute and sends the owner the summary, files and link with "Deploy it?". On yes
   it squash merges, which triggers the deploy. It reports "Live" or "rolled back" after its restart. "undo that" runs
   the undo workflow (revert on master, then deploy), also after a yes.

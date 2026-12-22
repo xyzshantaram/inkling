@@ -185,8 +185,6 @@ Actions enabled, and:
 
 - `INKLING_GITHUB_REPO` (`owner/name`) and `INKLING_GITHUB_TOKEN`: a fine-grained token for that repository only,
   with Actions, Contents and Pull requests read/write. Without both, the feature is off.
-- The repository secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), used by the change workflow, where
-  Claude Code makes the change and the workflow opens a pull request.
 - A deploy that runs on pushes to `master`, so merged changes go live and can be rolled back, and a workflow that
   reverts a change and redeploys.
 
