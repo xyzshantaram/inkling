@@ -27,6 +27,7 @@ export async function refreshRecap(chatId: string): Promise<void> {
     model: config.model,
     ...tuned("low"),
     store: false,
+    session: chatId,
     instructions:
       `You keep a running recap of an older part of a WhatsApp chat with an assistant called ${config.name}, so it can carry on ` +
       `the conversation after those messages scroll out of view. Merge the earlier recap with the newer messages into one recap ` +
@@ -85,6 +86,7 @@ export async function tidyNotes(chatId: string): Promise<void> {
     model: config.model,
     ...tuned("low"),
     store: false,
+    session: chatId,
     instructions:
       `You tidy the saved notes a personal assistant keeps about someone. Today is ${today}. Return the full ` +
       `cleaned list: merge notes that say the same thing, and when two disagree keep the newer one (notes end with the date they ` +
@@ -141,4 +143,3 @@ export function clearTidyBackup(chatId: string): void {
 
 /** A note as it's saved: the fact, then the date, so newer can win over older later. */
 export const datedNote = (note: string) => `${note.trim()} (${new Date().toISOString().slice(0, 10)})`;
-
