@@ -20,6 +20,7 @@ RUN bun install --frozen-lockfile
 COPY tsconfig.json ./
 COPY src ./src
 COPY assets ./assets
+COPY skills ./skills
 # Everything private (the WhatsApp session, people, history, tokens) lives on the /data volume.
 # The bash tool's sandbox runs commands as uid 10001, which is not this process: inkling stays root here so it can
 # switch to it, and that switch is what keeps a command out of the app directory. Off unless INKLING_SANDBOX is set.

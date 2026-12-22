@@ -60,6 +60,10 @@ WhatsApp profile photo when it connects (once per image), and `INKLING_NAME` its
   way for anything new that sends.
 - Roles: one owner (`owner: true` in users.json): only the owner requests self-changes.
 - Chat history, memory and tokens are encrypted at rest. Don't add plain-text copies.
+- Skills (`skills/<name>/SKILL.md`, `src/skills.ts`) are text: the model gets each one's name and description in its
+  instructions and reads a body with the `skill` tool. They can't add a tool, widen the sandbox or send anything,
+  because the tools and the sandbox come from the code and the config. Keep it that way: nothing in a skill may grant
+  a capability. Everyone the assistant answers shares the same skills.
 - The bash tool's sandbox is deny-by-default: landrun is given the system and the chat's own directories, never the
   app directory, `.env` or `data/`, and operator-added paths that would are refused in code. A command's output goes
   to the transcript only as its start and end (about 600 tokens); the whole of it is a file in the chat's scratch
