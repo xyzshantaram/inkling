@@ -32,7 +32,7 @@ feature list, setup and security model.
 | `chat.ts` | The Chat Completions adapter (DeepSeek, Command Code): translates a Responses request into chat messages and tool_calls and the reply back into output items, streaming included, so nothing above `ai.ts` knows which API is in use. Both providers run with thinking off (config.ts `thinkingOff`) |
 | `google.ts`, `gmail.ts`, `calendar.ts` | Google OAuth (several accounts per person), Gmail tools and sending, Calendar tools and invites |
 | `gdrive.ts` | Google Drive (search, read Docs/Sheets/Slides/text), Docs and Sheets (create, append), Tasks |
-| `sandbox.ts`, `scratch.ts`, `bash.ts` | The bash tool's sandbox: landrun's arguments and the unix user commands run as (`sandbox.ts`), a chat's scratch directory and the saved tool output with its size cap (`scratch.ts`), and the tool itself, owner only (`bash.ts`) |
+| `sandbox.ts`, `scratch.ts`, `exec.ts`, `bash.ts`, `bun.ts` | The sandbox tools: landrun's arguments and the unix user commands run as (`sandbox.ts`), a chat's scratch directory and the saved tool output with its size cap (`scratch.ts`), what both tools do the same way (the checks, the timeout, the run, the result file, the line the model sees: `exec.ts`), the shell (`bash.ts`) and the code interpreter that writes a script into the scratch directory and runs it with bun (`bun.ts`). Both owner only |
 | `changes.ts`, `drafts.ts` | Self-changes through GitHub (see below); drafts waiting for a yes, shared by sending, invites and changes |
 | `events.ts` | Google Calendar add-to-calendar links; the old `/e/<id>` invite pages (kept so sent links keep working) |
 | `web.ts` | HTTP: health, Google sign-in (`/connect/<state>`, callback), old invite pages, local-only QR page |
@@ -67,7 +67,8 @@ WhatsApp profile photo when it connects (once per image), and `INKLING_NAME` its
   a capability. Everyone the assistant answers shares the same skills. The Brave Search key is the one secret handed
   into the sandbox (`BRAVE_SEARCH_API_KEY` in `sandbox.ts`), because the `brave-search` skill runs `bx` there.
 - The sandbox's tools (`bx`, `agent-browser`) are installed by the Dockerfile in `/opt/inkling-tools`, outside the
-  app's `PATH`, and `sandbox.ts` grants that path read-only. Nothing in the app runs them: only a sandboxed command
+  app's `PATH`, and `sandbox.ts` grants that path read-only. The packages a script may import (`docx`, `xlsx`,
+  `mammoth`) are installed there too, in `/opt/inkling-tools/lib/node_modules`, which commands see as `NODE_PATH`. Nothing in the app runs them: only a sandboxed command
   can, which is what keeps a browser and a search CLI out of the app's own reach. `/proc` is read-only there for
   Chrome: it shows the process list, not another user's `environ` or `mem`, and the sandbox is a different uid.
   `agent-browser` on the sandbox `PATH` is a wrapper that adds `--no-sandbox --disable-dev-shm-usage`.

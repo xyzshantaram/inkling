@@ -47,6 +47,14 @@ COPY --from=tools /tools /opt/inkling-tools
 # already in /opt/inkling-tools, so this only adds the libraries.
 RUN HOME=/opt/inkling-tools /opt/inkling-tools/bin/agent-browser install --with-deps \
  && rm -rf /var/lib/apt/lists/* /root/.cache
+# Packages a sandboxed script can import, for the bun tool: docx writes Word files, xlsx (SheetJS) reads and writes
+# spreadsheets, mammoth reads Word files. They are outside the app's own node_modules, which the sandbox can't read,
+# and reach a script through NODE_PATH (sandbox.ts). npm's xlsx is 0.18.5: SheetJS publishes newer builds only from
+# their own CDN, and those can't do readFile/writeFile under bun, so the plain API is the one that works here.
+RUN mkdir -p /opt/inkling-tools/lib \
+ && cd /opt/inkling-tools/lib \
+ && bun add --exact docx@9.19.0 xlsx@0.18.5 mammoth@1.13.1 \
+ && rm -rf /root/.bun/install/cache
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY tsconfig.json ./

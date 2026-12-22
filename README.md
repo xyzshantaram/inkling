@@ -42,8 +42,9 @@ ever replies to people on your list.
   and read Gmail and save drafts; find and read Drive files (Docs, Sheets, Slides), make and add to Docs and Sheets,
   and manage Google Tasks; see, add and change Calendar events ("add the location", "move it to 12"); Google Calendar
   "add to calendar" links; Google invites by email; and emails from your Gmail.
-- **A shell** (optional, owner only): commands in a sandbox on the server, with a scratch directory of its own for
-  each chat and no way into the code, `.env` or `data/` (see [The sandbox](#6-the-sandbox-optional)).
+- **A shell and a code interpreter** (optional, owner only): commands, and real bun scripts that read and write docx
+  and xlsx, in a sandbox on the server with a scratch directory of its own for each chat and no way into the code,
+  `.env` or `data/` (see [The sandbox](#6-the-sandbox-optional)).
 - **Skills**: instructions it can read when a task matches one, kept as a folder per skill in `skills/`, each with a
   `SKILL.md` (see [Skills](#7-skills)).
 - **Search** (optional, owner only): the web through Brave's `bx` CLI inside the sandbox, as the `brave-search`
@@ -242,6 +243,16 @@ The model sees the start and the end of a command's output, about 600 tokens of 
 file in the chat's scratch directory and the model is told the path, so it can read the rest with `cat`, `sed` or
 `grep`. Those files are capped by total size per chat (64 MB by default): the oldest go first, and never the ones
 from the message being answered. A chat nobody has used for 30 days is forgotten.
+
+The same sandbox runs the `bun` tool, which is the code interpreter: a real script, for munging data and for
+reading and writing docx and xlsx. The script is written into the chat's scratch directory (or is a file already
+there, made with `bash`), so what ran stays on disk and can be edited and run again. Everything above holds for it
+unchanged: the same directory as its working directory and `$HOME`, the same timeout, the same output cap and the
+same file holding all of the output. What the script prints is what comes back: bun prints nothing for a script's
+value, so there is no separate return value to report. The image installs `docx`, `xlsx` and `mammoth` in
+`/opt/inkling-tools/lib/node_modules`, which a command sees as `NODE_PATH`; anything else needs the network
+(`INKLING_SANDBOX_NETWORK=1`) and a `bun add` in the chat's own directory first, which wins over the image's copies.
+`INKLING_SANDBOX_BUN` points at the bun binary for a host where it isn't on the sandbox's `PATH`.
 
 `INKLING_SANDBOX_RO` and `INKLING_SANDBOX_ROX` add read-only (and executable) paths for commands that need more of
 the system, and `INKLING_SANDBOX_ENV` adds environment variables. A path that would expose the app directory or
