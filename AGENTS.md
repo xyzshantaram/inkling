@@ -39,6 +39,7 @@ feature list, setup and security model.
 | `store.ts`, `vault.ts`, `secrets.ts` | Per-chat history and memory; encrypted JSON files (AES-256-GCM, `INKLING_SECRET_KEY`) |
 | `memory.ts` | Longer memory: archived turns and their running recap (the first message of each turn), `recall` keyword search over them, dated notes, a daily tidy of notes (backup in `memory-before-tidy`) |
 | `schedule.ts` | Jobs the assistant runs itself: morning brief, dates, watches (prompts starting "(automatic") |
+| `skills.ts` | Skills in `skills/<name>/SKILL.md`: the one-line index in the instructions, and the `skill` tool that reads a body |
 | others | `reminders`, `lists`, `dates`, `watches`, `voice` (Qwen3 ASR on OpenRouter by default, or gpt-4o-transcribe with `INKLING_TRANSCRIBE_PROVIDER=audio`, and a short warning in the chat when transcription has no key; out with ElevenLabs when `INKLING_ELEVENLABS_API_KEY` is set, else gpt-4o-mini-tts: urgent reminders, and short replies to voice notes come back as voice notes), `location`, `text`, `time`, `log` |
 
 Data (`data/` by default, `INKLING_DATA_DIR` elsewhere; all gitignored): `users.json` (people, picked up without a
@@ -60,6 +61,16 @@ WhatsApp profile photo when it connects (once per image), and `INKLING_NAME` its
   way for anything new that sends.
 - Roles: one owner (`owner: true` in users.json): only the owner requests self-changes.
 - Chat history, memory and tokens are encrypted at rest. Don't add plain-text copies.
+- Skills (`skills/<name>/SKILL.md`, `src/skills.ts`) are text: the model gets each one's name and description in its
+  instructions and reads a body with the `skill` tool. They can't add a tool, widen the sandbox or send anything,
+  because the tools and the sandbox come from the code and the config. Keep it that way: nothing in a skill may grant
+  a capability. Everyone the assistant answers shares the same skills. The Brave Search key is the one secret handed
+  into the sandbox (`BRAVE_SEARCH_API_KEY` in `sandbox.ts`), because the `brave-search` skill runs `bx` there.
+- The sandbox's tools (`bx`, `agent-browser`) are installed by the Dockerfile in `/opt/inkling-tools`, outside the
+  app's `PATH`, and `sandbox.ts` grants that path read-only. Nothing in the app runs them: only a sandboxed command
+  can, which is what keeps a browser and a search CLI out of the app's own reach. `/proc` is read-only there for
+  Chrome: it shows the process list, not another user's `environ` or `mem`, and the sandbox is a different uid.
+  `agent-browser` on the sandbox `PATH` is a wrapper that adds `--no-sandbox --disable-dev-shm-usage`.
 - The bash tool's sandbox is deny-by-default: landrun is given the system and the chat's own directories, never the
   app directory, `.env` or `data/`, and operator-added paths that would are refused in code. A command's output goes
   to the transcript only as its start and end (about 600 tokens); the whole of it is a file in the chat's scratch
