@@ -5,22 +5,90 @@ import { z } from "zod";
 if (existsSync(".env")) process.loadEnvFile(".env");
 
 const Effort = z.enum(["none", "minimal", "low", "medium", "high", "xhigh"]);
-const Provider = z.enum(["openai", "compatible"]);
+const Provider = z.enum(["openai", "compatible", "deepseek", "commandcode"]);
+
+/**
+ * What a provider accepts beyond plain messages. `extras` are the provider-only request fields tuned() may add, and
+ * `jsonSchema` says whether the reply format can be a JSON schema; a provider that isn't sure says no and gets the
+ * conservative path, because a rejected field fails the whole request.
+ */
+type ProviderInfo = {
+  /** Which API it speaks: OpenAI's Responses API, or Chat Completions (src/chat.ts translates for those). */
+  api: "responses" | "chat";
+  /** Where it lives. Unset means the SDK's own default (OPENAI_BASE_URL for OpenAI). */
+  baseUrl?: string;
+  /** The environment variable its API key comes from. */
+  key: string;
+  /** The model used when INKLING_MODEL isn't set. */
+  defaultModel: string;
+  extras: { reasoning: boolean; encryptedReasoning: boolean; promptCacheKey: boolean; verbosity: boolean; jsonSchema: boolean };
+  /** A header every request needs, carrying a stable id for the conversation (Command Code). */
+  sessionHeader?: string;
+};
 
 /**
  * Where the models run. "openai": OpenAI directly. "compatible": any server that speaks OpenAI's Responses API, such
- * as a gateway (LiteLLM, OpenRouter) in front of other models, or a local server; provider extras (reasoning effort)
- * are left out there.
+ * as a gateway (LiteLLM, OpenRouter) in front of other models, or a local server; provider extras are left out there.
+ * "deepseek" and "commandcode" speak Chat Completions, so they take the conservative path too.
  */
+const Providers: Record<z.infer<typeof Provider>, ProviderInfo> = {
+  openai: {
+    api: "responses",
+    key: "OPENAI_API_KEY",
+    defaultModel: "gpt-5-mini",
+    extras: { reasoning: true, encryptedReasoning: true, promptCacheKey: true, verbosity: true, jsonSchema: true },
+  },
+  compatible: {
+    api: "responses",
+    baseUrl: process.env.INKLING_AI_BASE_URL,
+    key: "INKLING_AI_API_KEY",
+    defaultModel: "gpt-5-mini",
+    extras: { reasoning: false, encryptedReasoning: false, promptCacheKey: false, verbosity: false, jsonSchema: true },
+  },
+  deepseek: {
+    api: "chat",
+    baseUrl: "https://api.deepseek.com",
+    key: "DEEPSEEK_API_KEY",
+    defaultModel: "deepseek-flash",
+    extras: { reasoning: false, encryptedReasoning: false, promptCacheKey: false, verbosity: false, jsonSchema: false },
+  },
+  commandcode: {
+    api: "chat",
+    baseUrl: "https://api.commandcode.ai/provider/v1",
+    key: "COMMANDCODE_API_KEY",
+    // An open model from their catalogue, on the same deal as DeepSeek direct: fast, cheap, and multimodal.
+    defaultModel: "deepseek/deepseek-v4.1-flash",
+    extras: { reasoning: false, encryptedReasoning: false, promptCacheKey: false, verbosity: false, jsonSchema: false },
+    // Command Code requires one per conversation and rejects requests without it (400 session_id_required).
+    sessionHeader: "CommandCode-Session-Id",
+  },
+};
+
 const provider = Provider.parse(process.env.INKLING_AI_PROVIDER ?? "openai");
+export const providerInfo = Providers[provider];
+
+/**
+ * Voice notes and spoken reminders use OpenAI's audio models. With a chat provider that has no audio API, this says
+ * which account they go to instead: "openai" (its own key), "compatible" (a gateway that serves the audio models),
+ * or "none" (voice off). Defaults to the chat provider's own account where that works.
+ */
+const Audio = z.enum(["openai", "compatible", "none"]);
+const audioProvider = Audio.parse(process.env.INKLING_AUDIO_PROVIDER ?? (provider === "compatible" ? "compatible" : "openai"));
 
 export const config = {
   /** What the assistant is called. */
   name: process.env.INKLING_NAME ?? "inkling",
   dataDir: path.resolve(process.env.INKLING_DATA_DIR ?? "data"),
   provider,
+  providerInfo,
+  /** Where voice notes go (see Audio above). */
+  audioProvider,
+  audioBaseUrl: process.env.INKLING_AUDIO_BASE_URL || (audioProvider === "compatible" ? process.env.INKLING_AI_BASE_URL : undefined),
+  audioKey: process.env.INKLING_AUDIO_API_KEY || (audioProvider === "compatible" ? process.env.INKLING_AI_API_KEY : undefined),
+  /** Set to override the session header a provider needs (INKLING_SESSION_HEADER). */
+  sessionHeader: process.env.INKLING_SESSION_HEADER || providerInfo.sessionHeader,
   // Model names.
-  model: process.env.INKLING_MODEL ?? "gpt-5-mini",
+  model: process.env.INKLING_MODEL ?? providerInfo.defaultModel,
   transcribeModel: process.env.INKLING_TRANSCRIBE_MODEL ?? "gpt-4o-transcribe",
   ttsModel: process.env.INKLING_TTS_MODEL ?? "gpt-4o-mini-tts",
   // How hard the model reasons before replying. Which levels exist depends on the model.

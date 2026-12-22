@@ -61,8 +61,8 @@ WhatsApp (spare number) ──linked device──▶ inkling (Bun) ──▶ Ope
 
 - One Bun process, run from TypeScript source. No database: per-person files under `data/`,
   encrypted with AES-256-GCM using `INKLING_SECRET_KEY`.
-- Each message is one model turn with tools (OpenAI's Responses API, `store: false`, so nothing is kept on the
-  provider's side between messages).
+- Each message is one model turn with tools (OpenAI's Responses API, or Chat Completions where the provider speaks
+  that instead; `store: false`, so nothing is kept on the provider's side between messages).
 - Commands, sign-in links, confirmations and anything that sends are handled in code, never left to the model.
 - Scheduled jobs (morning brief, reminders, dates, watches) run inside the same process.
 
@@ -100,14 +100,24 @@ Pick one provider with `INKLING_AI_PROVIDER`. **The recommended default is `open
 | --- | --- | --- | --- |
 | **`openai` (recommended)** | OpenAI directly | `OPENAI_API_KEY` | `gpt-5-mini` |
 | `compatible` | any server that speaks OpenAI's Responses API: a gateway such as LiteLLM or OpenRouter in front of other models, or a local server | `INKLING_AI_BASE_URL`, `INKLING_AI_API_KEY` | set `INKLING_MODEL` |
+| `deepseek` | DeepSeek directly, over Chat Completions | `DEEPSEEK_API_KEY` | `deepseek-flash` |
+| `commandcode` | [Command Code's Provider API](https://commandcode.ai/docs/provider), over Chat Completions: open and closed models on one key | `COMMANDCODE_API_KEY` | `deepseek/deepseek-v4.1-flash` |
 
-Change models with `INKLING_MODEL` (chat), for example a cheaper one for everyday messages.
+Change models with `INKLING_MODEL` (chat), for example a cheaper one for everyday messages. On `commandcode` any model
+from their catalogue works (`deepseek/deepseek-v4-pro`, `z-ai/glm-5.3-flash`, `Qwen/Qwen3.8-Flash`, ...); the
+[models list](https://api.commandcode.ai/provider/v1/models) says which endpoints serve each one.
 
 **What changes with each provider:**
 
-- **Voice notes** use OpenAI's audio models (`gpt-4o-transcribe`, `gpt-4o-mini-tts`), on the same account as the chat
-  models.
-- **Compatible servers** get plain requests: no reasoning effort, encrypted reasoning or prompt cache key.
+- **Voice notes** use OpenAI's audio models (`gpt-4o-transcribe`, `gpt-4o-mini-tts`). With `openai` that's the chat
+  account; with a chat provider that has no audio API (`deepseek`, `commandcode`) they go to a separate one:
+  `INKLING_AUDIO_PROVIDER=openai` (default, with `OPENAI_API_KEY`) or `=compatible` (with `INKLING_AUDIO_BASE_URL`
+  and `INKLING_AUDIO_API_KEY`). `INKLING_AUDIO_PROVIDER=none` turns them off.
+- **`compatible`, `deepseek` and `commandcode`** get plain requests: no reasoning effort, encrypted reasoning, prompt
+  cache key or reply verbosity, because a field a server doesn't know fails the whole request. DeepSeek and Command
+  Code also get JSON mode instead of a JSON schema for the few replies that ask for one.
+- **`commandcode`** sends a `CommandCode-Session-Id` header on every request, one value per chat, which their API
+  requires (a 400 without it since 23 December 2026). `INKLING_SESSION_HEADER` overrides the header name.
 
 ### 2. Configure and run
 
