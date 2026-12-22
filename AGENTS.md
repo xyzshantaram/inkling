@@ -38,7 +38,7 @@ feature list, setup and security model.
 | `store.ts`, `vault.ts`, `secrets.ts` | Per-chat history and memory; encrypted JSON files (AES-256-GCM, `INKLING_SECRET_KEY`) |
 | `memory.ts` | Longer memory: archived turns and their running recap (the first message of each turn), `recall` keyword search over them, dated notes, a daily tidy of notes (backup in `memory-before-tidy`) |
 | `schedule.ts` | Jobs the assistant runs itself: morning brief, dates, watches (prompts starting "(automatic") |
-| others | `reminders`, `lists`, `dates`, `watches`, `voice` (gpt-4o-transcribe in, or Qwen3 ASR on OpenRouter with `INKLING_TRANSCRIBE_PROVIDER=openrouter`; out with ElevenLabs when `INKLING_ELEVENLABS_API_KEY` is set, else gpt-4o-mini-tts: urgent reminders, and short replies to voice notes come back as voice notes), `location`, `text`, `time`, `log` |
+| others | `reminders`, `lists`, `dates`, `watches`, `voice` (Qwen3 ASR on OpenRouter by default, or gpt-4o-transcribe with `INKLING_TRANSCRIBE_PROVIDER=audio`, and a short warning in the chat when transcription has no key; out with ElevenLabs when `INKLING_ELEVENLABS_API_KEY` is set, else gpt-4o-mini-tts: urgent reminders, and short replies to voice notes come back as voice notes), `location`, `text`, `time`, `log` |
 
 Data (`data/` by default, `INKLING_DATA_DIR` elsewhere; all gitignored): `users.json` (people, picked up without a
 restart), `auth/` (the assistant's WhatsApp session), `users/<id>/` (history, memory, Google tokens, archive and
