@@ -7,7 +7,8 @@ import { log } from "./log.js";
 // A chat/completions adapter: the second way to reach a model, for providers that speak OpenAI's Chat Completions
 // API instead of its Responses API (DeepSeek directly, Command Code). Everything above this file (agent.ts,
 // memory.ts) only knows the Responses shapes from ai.ts, so requests and replies are translated both ways here.
-// Deliberately conservative: no reasoning effort, encrypted reasoning or prompt cache key (see config.ts).
+// Deliberately conservative: no reasoning effort, encrypted reasoning or prompt cache key (see config.ts). Thinking
+// itself is turned off on every request, with each provider's own switch (thinkingOff in config.ts).
 
 type ChatMessage = OpenAI.Chat.ChatCompletionMessageParam;
 type Tool = OpenAI.Chat.ChatCompletionTool;
@@ -201,6 +202,9 @@ export function bodyOf(params: ResponseParams): OpenAI.Chat.ChatCompletionCreate
     ...(response_format && { response_format }),
     ...(params.temperature !== undefined && { temperature: params.temperature }),
     ...(params.top_p !== undefined && { top_p: params.top_p }),
+    // Both providers think by default, and the switch is not the same one: DeepSeek's thinking toggle, Command
+    // Code's reasoning_effort "off". Neither depends on the model, so it goes on every request.
+    ...config.providerInfo.thinkingOff,
   };
 }
 
