@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -152,6 +153,11 @@ export const config = {
     rox: list("INKLING_SANDBOX_ROX"),
     env: list("INKLING_SANDBOX_ENV"),
   },
+  /**
+   * Where skills live: one directory per skill, each with a SKILL.md in it (see src/skills.ts). Defaults to `skills/`
+   * next to the code, which is where a deploy puts them; point it elsewhere to edit them without rebuilding.
+   */
+  skillsDir: path.resolve(process.env.INKLING_SKILLS_DIR ?? fileURLToPath(new URL("../skills", import.meta.url))),
 };
 
 function readVersion(): string {
