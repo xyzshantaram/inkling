@@ -44,6 +44,10 @@ ever replies to people on your list.
   "add to calendar" links; Google invites by email; and emails from your Gmail.
 - **A shell** (optional, owner only): commands in a sandbox on the server, with a scratch directory of its own for
   each chat and no way into the code, `.env` or `data/` (see [The sandbox](#6-the-sandbox-optional)).
+- **Skills**: instructions it can read when a task matches one, kept as a folder per skill in `skills/`, each with a
+  `SKILL.md` (see [Skills](#7-skills)).
+- **Search** (optional, owner only): the web through Brave's `bx` CLI inside the sandbox, as the `brave-search`
+  skill. It needs `INKLING_BRAVE_SEARCH_KEY` and `INKLING_SANDBOX_NETWORK=1`.
 - **Lists** (shopping, packing), birthdays and yearly dates, **watches** ("tell me when tickets go on sale"), a daily
   **morning brief**, shared location pins, and a saved address, city, postcode and country so "near me" works.
 - **Resends** a photo, GIF, video or sticker from the chat as a fresh message, not "Forwarded".
@@ -243,6 +247,51 @@ from the message being answered. A chat nobody has used for 30 days is forgotten
 the system, and `INKLING_SANDBOX_ENV` adds environment variables. A path that would expose the app directory or
 `data/` is refused rather than used.
 
+### 7. Skills
+
+Skills are instructions for how to do a particular kind of task, kept as files next to the code: one directory per
+skill, each with a `SKILL.md` in it. Nothing needs enabling, and adding one changes nothing else.
+
+```
+skills/
+  example/
+    SKILL.md
+```
+
+A `SKILL.md` starts with a name and a one-line description, then the instructions themselves:
+
+```md
+---
+name: example
+description: Use when ...
+---
+
+Steps, a checklist, the things worth getting right every time.
+```
+
+- The name and description go into the model's instructions on every turn, so it knows the skill exists and when to
+  use it. The body is read with the `skill` tool, and only when it decides to use it, so a folder of skills costs one
+  line each rather than all of their text in every turn.
+- A skill is text. It can't add a tool, widen the sandbox or send anything: those come from the code and your
+  configuration, so a skill that asks for more than it has doesn't get it.
+- Without front matter, the directory's name is the skill's name and its first paragraph is the description.
+- A `SKILL.md` over 16 KB is skipped, with a warning in the log: that's a document, and a document belongs in a file.
+- Everyone the assistant answers shares the same skills. Keep anything private out of one.
+- `INKLING_SKILLS_DIR` points at a different directory, for a copy mounted into the container. Skills are read when
+  it starts, so restart after adding or changing one.
+
+The repo ships one skill, `skills/brave-search/`, which teaches the assistant to search the web with Brave's `bx` CLI
+inside the sandbox. It needs the bash tool (`INKLING_SANDBOX=1`, owner only), `INKLING_BRAVE_SEARCH_KEY` for the key,
+and `INKLING_SANDBOX_NETWORK=1` so `bx` can reach the API. The key reaches commands as `BRAVE_SEARCH_API_KEY`, in
+memory and never on disk. Without the key or the network, the skill tells the assistant to say what's missing instead
+of guessing.
+
+The image also carries `agent-browser` (vercel-labs/agent-browser) with its own Chrome for Testing, for a skill that
+drives a browser. Both tools live in `/opt/inkling-tools`, which is not on the app's `PATH`: only sandboxed commands
+find them, and the sandbox grants that one directory read-only. Chrome needs the sandbox's network, a writable
+profile (its `HOME` is the chat's scratch directory) and `--args "--no-sandbox"`; it also needs `/proc`, which the
+sandbox withholds on purpose, so a browser skill won't run until that is decided.
+
 ## Commands
 
 `/help`, `/connect google`, `/google`, `/disconnect google [email]`, `/memory`, `/reset`.
@@ -264,6 +313,8 @@ the system, and `INKLING_SANDBOX_ENV` adds environment variables. A path that wo
 - **The bash tool is a real sandbox.** Commands run in landrun (Landlock) as their own unix user, with one scratch
   directory per chat and no read or write access to the code, `.env` or `data/`. It is off unless `INKLING_SANDBOX`
   is set, and only the owner can use it.
+- **Skills can't widen anything.** A skill is text the model may read; the tools it has and the sandbox's rules come
+  from the code, so a skill that asks for more than it has doesn't get it.
 - **Privacy between people.** Each person's data is separate, and session keys are filtered out of the logs.
 - **Third parties.** Messages are processed by your model provider (`store: false` where the API has it).
 - Everything private lives in `data/` and `.env`, both gitignored.
