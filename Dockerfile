@@ -12,9 +12,22 @@ RUN apk add --no-cache curl \
  && grep " landrun-linux-${TARGETARCH}$" /SHA256SUMS | sed "s|landrun-linux-${TARGETARCH}|/landrun|" | sha256sum -c - \
  && chmod 0755 /landrun
 
+# bx, the Brave Search CLI the brave-search skill runs in the sandbox: a static binary from its own release, pinned
+# and checked against the release's own .sha256. Search needs INKLING_BRAVE_SEARCH_KEY and INKLING_SANDBOX_NETWORK=1.
+FROM alpine:3 AS bx
+ARG BX_VERSION=v1.8.0
+ARG TARGETARCH=amd64
+RUN apk add --no-cache curl \
+ && V="${BX_VERSION#v}" \
+ && curl -fsSL -o /bx "https://github.com/brave/brave-search-cli/releases/download/${BX_VERSION}/bx-${V}-linux-${TARGETARCH}" \
+ && curl -fsSL -o /bx.sha256 "https://github.com/brave/brave-search-cli/releases/download/${BX_VERSION}/bx-${V}-linux-${TARGETARCH}.sha256" \
+ && echo "$(cut -d' ' -f1 /bx.sha256)  /bx" | sha256sum -c - \
+ && chmod 0755 /bx
+
 FROM oven/bun:1
 WORKDIR /app
 COPY --from=landrun /landrun /usr/local/bin/landrun
+COPY --from=bx /bx /usr/local/bin/bx
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY tsconfig.json ./
