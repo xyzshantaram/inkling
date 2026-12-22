@@ -23,7 +23,7 @@ import { config, setUserLocationFromPin, type User } from "./config.js";
 import type { Incoming } from "./agent.js";
 import { baileysLog, log } from "./log.js";
 import { locate } from "./location.js";
-import { transcribe } from "./voice.js";
+import { transcribe, transcriptionProblem } from "./voice.js";
 
 // inkling links to WhatsApp as a "linked device", the same way WhatsApp Web does.
 
@@ -131,7 +131,7 @@ async function parse(socket: WASocket, m: WAMessage): Promise<InboundMessage | u
   const senderName = m.pushName ?? "someone";
 
   const ctx = content?.extendedTextMessage?.contextInfo ?? content?.imageMessage?.contextInfo ?? content?.audioMessage?.contextInfo;
-  const spoken = content?.audioMessage ? await hear(socket, m, content.audioMessage.mimetype, phone) : "";
+  const spoken = content?.audioMessage ? await hear(socket, m, content.audioMessage.mimetype, phone, chatJid) : "";
   if (!phone) {
     log.warn({ chatJid }, "couldn't work out the sender's phone number");
     return;
@@ -216,8 +216,25 @@ async function phoneFor(socket: WASocket, key: WAMessageKey): Promise<string | u
   }
 }
 
+/** Voice notes already warned about (by message id), so a replayed message warns once, not once per delivery. */
+const voiceWarnings = new Set<string>();
+
 /** A voice note as text for the assistant: "(voice note) what they said". */
-async function hear(socket: WASocket, m: WAMessage, mimetype: string | null | undefined, phone: string | undefined): Promise<string> {
+async function hear(socket: WASocket, m: WAMessage, mimetype: string | null | undefined, phone: string | undefined, chatJid: string): Promise<string> {
+  // Without a key there is nothing to send the audio to: say what to set, in the chat, instead of only in the log.
+  const problem = transcriptionProblem();
+  if (problem) {
+    log.warn({ chatJid }, "voice notes can't be transcribed: no key for the transcription provider");
+    const id = m.key.id;
+    if (!id || !voiceWarnings.has(id)) {
+      if (id) {
+        voiceWarnings.add(id);
+        if (voiceWarnings.size > 500) voiceWarnings.delete(voiceWarnings.values().next().value!);
+      }
+      await sendText(chatJid, problem).catch((err) => log.warn({ err }, "couldn't send the voice note warning"));
+    }
+    return "(sent a voice note that couldn't be transcribed)";
+  }
   try {
     const audio = await downloadMediaMessage(m, "buffer", {}, { logger: baileysLog, reuploadRequest: socket.updateMediaMessage });
     return `(voice note) ${await transcribe(audio, mimetype ?? "audio/ogg", person(phone)?.language)}`;
