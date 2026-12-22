@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -148,6 +149,9 @@ export const config = {
   elevenLabsKey: process.env.INKLING_ELEVENLABS_API_KEY || undefined,
   elevenLabsVoice: process.env.INKLING_ELEVENLABS_VOICE ?? "JBFqnCBsd6RMkjVDRZzb",
   elevenLabsModel: process.env.INKLING_ELEVENLABS_MODEL ?? "eleven_flash_v2_5",
+  // Brave Search, for the brave-search skill: bx runs inside the sandbox, so the key goes to the sandbox as
+  // BRAVE_SEARCH_API_KEY (sandbox.ts). Search also needs INKLING_SANDBOX_NETWORK=1 to reach the API.
+  braveSearchKey: process.env.INKLING_BRAVE_SEARCH_KEY || undefined,
   // The bash tool's sandbox: landrun (Landlock) as a unix user of its own, one scratch directory per chat.
   // Off unless INKLING_SANDBOX is set, and only the owner can use it.
   sandbox: {
@@ -176,6 +180,11 @@ export const config = {
     rox: list("INKLING_SANDBOX_ROX"),
     env: list("INKLING_SANDBOX_ENV"),
   },
+  /**
+   * Where skills live: one directory per skill, each with a SKILL.md in it (see src/skills.ts). Defaults to `skills/`
+   * next to the code, which is where a deploy puts them; point it elsewhere to edit them without rebuilding.
+   */
+  skillsDir: path.resolve(process.env.INKLING_SKILLS_DIR ?? fileURLToPath(new URL("../skills", import.meta.url))),
 };
 
 function readVersion(): string {
