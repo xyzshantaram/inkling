@@ -32,6 +32,7 @@ feature list, setup and security model.
 | `chat.ts` | The Chat Completions adapter (DeepSeek, Command Code): translates a Responses request into chat messages and tool_calls and the reply back into output items, streaming included, so nothing above `ai.ts` knows which API is in use. Both providers run with thinking off (config.ts `thinkingOff`) |
 | `google.ts`, `gmail.ts`, `calendar.ts` | Google OAuth (several accounts per person), Gmail tools and sending, Calendar tools and invites |
 | `gdrive.ts` | Google Drive (search, read Docs/Sheets/Slides/text), Docs and Sheets (create, append), Tasks |
+| `sandbox.ts`, `scratch.ts`, `bash.ts` | The bash tool's sandbox: landrun's arguments and the unix user commands run as (`sandbox.ts`), a chat's scratch directory and the saved tool output with its size cap (`scratch.ts`), and the tool itself, owner only (`bash.ts`) |
 | `changes.ts`, `drafts.ts` | Self-changes through GitHub (see below); drafts waiting for a yes, shared by sending, invites and changes |
 | `events.ts` | Google Calendar add-to-calendar links; the old `/e/<id>` invite pages (kept so sent links keep working) |
 | `web.ts` | HTTP: health, Google sign-in (`/connect/<state>`, callback), old invite pages, local-only QR page |
@@ -59,6 +60,10 @@ WhatsApp profile photo when it connects (once per image), and `INKLING_NAME` its
   way for anything new that sends.
 - Roles: one owner (`owner: true` in users.json): only the owner requests self-changes.
 - Chat history, memory and tokens are encrypted at rest. Don't add plain-text copies.
+- The bash tool's sandbox is deny-by-default: landrun is given the system and the chat's own directories, never the
+  app directory, `.env` or `data/`, and operator-added paths that would are refused in code. A command's output goes
+  to the transcript only as its start and end (about 600 tokens); the whole of it is a file in the chat's scratch
+  directory, which is what the model is told about. Don't add a model-written summary of tool output.
 - Plans are shared as Google Calendar add-to-calendar links (Google has no API for "Invite via link"). A link invites
   nobody, and the assistant must never call it an invite. When someone gives an email address for a plan, that's a
   Google invite to their event, after their yes.

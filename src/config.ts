@@ -95,10 +95,22 @@ const audioProvider = Audio.parse(process.env.INKLING_AUDIO_PROVIDER ?? (provide
 const Transcribe = z.enum(["audio", "openrouter"]);
 const transcribeProvider = Transcribe.parse(process.env.INKLING_TRANSCRIBE_PROVIDER ?? "openrouter");
 
+const dataDir = path.resolve(process.env.INKLING_DATA_DIR ?? "data");
+
+/** A yes/no setting: "1", "true", "yes" or "on". Anything else is off. */
+const flag = (name: string): boolean => /^(1|true|yes|on)$/i.test(process.env[name] ?? "");
+/** A whole number of at least `least`, or the fallback when the setting is missing or nonsense. */
+const count = (name: string, fallback: number, least = 1): number => {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value >= least ? Math.floor(value) : fallback;
+};
+/** A comma-separated list, trimmed, without the empties. */
+const list = (name: string): string[] => (process.env[name] ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+
 export const config = {
   /** What the assistant is called. */
   name: process.env.INKLING_NAME ?? "inkling",
-  dataDir: path.resolve(process.env.INKLING_DATA_DIR ?? "data"),
+  dataDir,
   provider,
   providerInfo,
   /** Where voice notes go (see Audio above). */
@@ -136,6 +148,34 @@ export const config = {
   elevenLabsKey: process.env.INKLING_ELEVENLABS_API_KEY || undefined,
   elevenLabsVoice: process.env.INKLING_ELEVENLABS_VOICE ?? "JBFqnCBsd6RMkjVDRZzb",
   elevenLabsModel: process.env.INKLING_ELEVENLABS_MODEL ?? "eleven_flash_v2_5",
+  // The bash tool's sandbox: landrun (Landlock) as a unix user of its own, one scratch directory per chat.
+  // Off unless INKLING_SANDBOX is set, and only the owner can use it.
+  sandbox: {
+    enabled: flag("INKLING_SANDBOX"),
+    /** The landrun binary, and the unix user (or its numbers) that commands run as. */
+    landrun: process.env.INKLING_SANDBOX_LANDRUN || "landrun",
+    user: process.env.INKLING_SANDBOX_USER || "inkling-sandbox",
+    uid: process.env.INKLING_SANDBOX_UID ? Number(process.env.INKLING_SANDBOX_UID) : undefined,
+    gid: process.env.INKLING_SANDBOX_GID ? Number(process.env.INKLING_SANDBOX_GID) : undefined,
+    shell: process.env.INKLING_SANDBOX_SHELL || "/bin/bash",
+    /** Where each chat's scratch directory lives. In data/ by default, so it survives a restart. */
+    dir: path.resolve(process.env.INKLING_SANDBOX_DIR || path.join(dataDir, "sandbox")),
+    /** No network unless this is set. With it, a command can reach out (and DNS needs it). */
+    network: flag("INKLING_SANDBOX_NETWORK"),
+    /** How long a command gets before it's killed, and the most it can ask for. */
+    timeoutMs: count("INKLING_SANDBOX_TIMEOUT_MS", 60_000, 1_000),
+    maxTimeoutMs: count("INKLING_SANDBOX_MAX_TIMEOUT_MS", 300_000, 1_000),
+    /** Output stops being captured, and the command stops, at this many bytes: a runaway can't fill the disk. */
+    outputBytes: count("INKLING_SANDBOX_OUTPUT_BYTES", 1024 * 1024, 1024),
+    /** Total size of one chat's saved results; the oldest go first. */
+    scratchBytes: count("INKLING_SANDBOX_SCRATCH_BYTES", 64 * 1024 * 1024, 1024),
+    /** A chat's scratch directory is forgotten after this many days unused. 0 keeps them forever. */
+    idleDays: count("INKLING_SANDBOX_IDLE_DAYS", 30, 0),
+    /** Extra read-only and read-only-executable paths, and extra environment variables (KEY=VALUE or KEY). */
+    ro: list("INKLING_SANDBOX_RO"),
+    rox: list("INKLING_SANDBOX_ROX"),
+    env: list("INKLING_SANDBOX_ENV"),
+  },
 };
 
 function readVersion(): string {

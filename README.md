@@ -42,6 +42,8 @@ ever replies to people on your list.
   and read Gmail and save drafts; find and read Drive files (Docs, Sheets, Slides), make and add to Docs and Sheets,
   and manage Google Tasks; see, add and change Calendar events ("add the location", "move it to 12"); Google Calendar
   "add to calendar" links; Google invites by email; and emails from your Gmail.
+- **A shell** (optional, owner only): commands in a sandbox on the server, with a scratch directory of its own for
+  each chat and no way into the code, `.env` or `data/` (see [The sandbox](#6-the-sandbox-optional)).
 - **Lists** (shopping, packing), birthdays and yearly dates, **watches** ("tell me when tickets go on sale"), a daily
   **morning brief**, shared location pins, and a saved address, city, postcode and country so "near me" works.
 - **Resends** a photo, GIF, video or sticker from the chat as a fresh message, not "Forwarded".
@@ -208,6 +210,39 @@ Actions enabled, and:
 
 The coding job never gets deploy credentials, and it may not change `.github/`, `.env` or `data/`.
 
+### 6. The sandbox (optional)
+
+The owner can give the assistant a shell (the `bash` tool) for real work on files: convert this, grep that, write a
+small script and run it. It is off unless you turn it on, and it is built so a command can't reach anything that
+matters.
+
+- Every command runs inside [landrun](https://github.com/Zouuup/landrun), a Landlock sandbox. The kernel denies
+  everything the command isn't explicitly given, so the repo checkout, `.env` and `data/` can't be read from inside.
+  Nothing in the app directory is ever granted.
+- It runs as a unix user of its own, not as the user inkling runs as.
+- Each chat gets a scratch directory (`data/sandbox/<chat>/`). That is the command's working directory, its `$HOME`
+  and its `$TMPDIR`, and the only place it can write. Its files stay there between messages.
+- No network unless `INKLING_SANDBOX_NETWORK=1`.
+- A command is stopped after 60 seconds (or a shorter time it asks for), and after 1 MB of output, so a runaway can't
+  hang a turn or fill the disk.
+
+To turn it on:
+
+1. Set `INKLING_SANDBOX=1`.
+2. Give it a unix user, and run inkling as root so it can switch to it. The container here does both: landrun is
+   built into the image, and `INKLING_SANDBOX_UID`/`GID` are 10001. On a host without the container,
+   `useradd --system --uid 10001 inkling-sandbox` and start inkling as root.
+3. Check it: ask it to run `whoami`. It should answer `10001`, not `root`.
+
+The model sees the start and the end of a command's output, about 600 tokens of it. The whole output is written to a
+file in the chat's scratch directory and the model is told the path, so it can read the rest with `cat`, `sed` or
+`grep`. Those files are capped by total size per chat (64 MB by default): the oldest go first, and never the ones
+from the message being answered. A chat nobody has used for 30 days is forgotten.
+
+`INKLING_SANDBOX_RO` and `INKLING_SANDBOX_ROX` add read-only (and executable) paths for commands that need more of
+the system, and `INKLING_SANDBOX_ENV` adds environment variables. A path that would expose the app directory or
+`data/` is refused rather than used.
+
 ## Commands
 
 `/help`, `/connect google`, `/google`, `/disconnect google [email]`, `/memory`, `/reset`.
@@ -226,6 +261,9 @@ The coding job never gets deploy credentials, and it may not change `.github/`, 
   `users.json` and the assistant's own WhatsApp session (`data/auth/`) are plain files: protect the data directory.
 - **Google** sign-in happens on Google's own page (OAuth with PKCE). Links are single-use, expire after 10 minutes and
   are tied to the person who asked. `/disconnect google` revokes access at Google too.
+- **The bash tool is a real sandbox.** Commands run in landrun (Landlock) as their own unix user, with one scratch
+  directory per chat and no read or write access to the code, `.env` or `data/`. It is off unless `INKLING_SANDBOX`
+  is set, and only the owner can use it.
 - **Privacy between people.** Each person's data is separate, and session keys are filtered out of the logs.
 - **Third parties.** Messages are processed by your model provider (`store: false` where the API has it).
 - Everything private lives in `data/` and `.env`, both gitignored.
