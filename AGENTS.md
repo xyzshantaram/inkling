@@ -1,8 +1,8 @@
 # inkling
 
 A self-hosted personal assistant in WhatsApp for its owner. It runs as a linked device on its own spare WhatsApp
-number (Baileys) and thinks with OpenAI's models by default (any server speaking OpenAI's Responses API works too:
-`INKLING_AI_PROVIDER`). The assistant's name comes from `INKLING_NAME` (default "inkling"). See README.md for the
+number (Baileys) and thinks with OpenAI's models by default (any server speaking OpenAI's Responses API works too,
+and DeepSeek or Command Code over Chat Completions: `INKLING_AI_PROVIDER`). The assistant's name comes from `INKLING_NAME` (default "inkling"). See README.md for the
 feature list, setup and security model.
 
 ## Working on it
@@ -29,6 +29,7 @@ feature list, setup and security model.
 | `whatsapp.ts` | The assistant's own WhatsApp (Baileys): parsing messages, polls, reactions, voice notes, images, sending |
 | `agent.ts` | One model turn: system prompt, tools, the tool loop (streamed Responses API), reply clean-up, drafts and `confirm_send` |
 | `ai.ts` | The model provider (`INKLING_AI_PROVIDER`): `responses()` for every model call, `tuned()` for provider extras (reasoning effort, encrypted reasoning, caching), `media()` for voice |
+| `chat.ts` | The Chat Completions adapter (DeepSeek, Command Code): translates a Responses request into chat messages and tool_calls and the reply back into output items, streaming included, so nothing above `ai.ts` knows which API is in use |
 | `google.ts`, `gmail.ts`, `calendar.ts` | Google OAuth (several accounts per person), Gmail tools and sending, Calendar tools and invites |
 | `gdrive.ts` | Google Drive (search, read Docs/Sheets/Slides/text), Docs and Sheets (create, append), Tasks |
 | `changes.ts`, `drafts.ts` | Self-changes through GitHub (see below); drafts waiting for a yes, shared by sending, invites and changes |
@@ -98,7 +99,14 @@ WhatsApp profile photo when it connects (once per image), and `INKLING_NAME` its
 - A new Google API needs enabling in the Google Cloud project (console, APIs & Services) as well as its scope in
   `google.ts`. Existing connections need to sign in again to grant a new scope.
 - Every model call goes through `responses()` in `ai.ts`, never a provider SDK directly, so every provider keeps
-  working. Provider-only request fields go through `tuned()`; `compatible` servers get plain requests.
+  working. Provider-only request fields go through `tuned()`, gated by the provider table in `config.ts`: `compatible`,
+  `deepseek` and `commandcode` get plain requests. Never gate a capability on a provider's name in a string; add it to
+  that table instead.
+- `chat.ts` synthesises Responses shapes from chat/completions (output items, `output_text`, `status`). If the
+  translation loses a `function_call` item the tool loop silently stops calling tools, so `src/zz-*.ts` tests of it
+  should cover a tool call round-trip, a `function_call_output` and an image part.
+- Command Code rejects requests without a session id header (`CommandCode-Session-Id`, 400 `session_id_required`).
+  Callers pass `session: <chat id>`; `chat.ts` derives a stable one when they don't.
 - The model copies from history, including the "(did ...)" notes saved with each reply; `agent.ts` strips those from replies.
 - The model sometimes claims actions it can't do ("sending it now", "posted it"). Prompt rules weren't enough, so
   `CLAIMS_ACTION` in `agent.ts` sends a reply back once when it claims an action but no tool ran that turn. Prefer
