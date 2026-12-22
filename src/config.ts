@@ -24,6 +24,12 @@ type ProviderInfo = {
   extras: { reasoning: boolean; encryptedReasoning: boolean; promptCacheKey: boolean; verbosity: boolean; jsonSchema: boolean };
   /** A header every request needs, carrying a stable id for the conversation (Command Code). */
   sessionHeader?: string;
+  /**
+   * The field this provider's own API takes to turn thinking off. Both chat providers think by default, and neither
+   * honours the other's switch: DeepSeek has a toggle, Command Code ignores it and wants its own effort value
+   * ("off"; it rejects "none" with a 400). Neither depends on the model, so it is always sent.
+   */
+  thinkingOff?: Record<string, unknown>;
 };
 
 /**
@@ -51,6 +57,8 @@ const Providers: Record<z.infer<typeof Provider>, ProviderInfo> = {
     key: "DEEPSEEK_API_KEY",
     defaultModel: "deepseek-flash",
     extras: { reasoning: false, encryptedReasoning: false, promptCacheKey: false, verbosity: false, jsonSchema: false },
+    // DeepSeek's own toggle (api-docs.deepseek.com/guides/thinking_mode): thinking is on unless it is turned off.
+    thinkingOff: { thinking: { type: "disabled" } },
   },
   commandcode: {
     api: "chat",
@@ -61,6 +69,9 @@ const Providers: Record<z.infer<typeof Provider>, ProviderInfo> = {
     extras: { reasoning: false, encryptedReasoning: false, promptCacheKey: false, verbosity: false, jsonSchema: false },
     // Command Code requires one per conversation and rejects requests without it (400 session_id_required).
     sessionHeader: "CommandCode-Session-Id",
+    // Command Code's own off value. It ignores thinking.type (the model keeps reasoning) and rejects "none" with a
+    // 400 that lists its effort values: off | low | medium | high | xhigh | max.
+    thinkingOff: { reasoning_effort: "off" },
   },
 };
 
@@ -74,6 +85,15 @@ export const providerInfo = Providers[provider];
  */
 const Audio = z.enum(["openai", "compatible", "none"]);
 const audioProvider = Audio.parse(process.env.INKLING_AUDIO_PROVIDER ?? (provider === "compatible" ? "compatible" : "openai"));
+
+/**
+ * Where voice notes are transcribed. "openrouter" sends them to OpenRouter's speech-to-text API, the default and the
+ * only route to Qwen3 ASR. "audio" is the OpenAI-style audio path above (gpt-4o-transcribe by default), kept for
+ * anyone who would rather use that account; spoken replies always go to the audio path, since OpenRouter is used
+ * here for transcription only.
+ */
+const Transcribe = z.enum(["audio", "openrouter"]);
+const transcribeProvider = Transcribe.parse(process.env.INKLING_TRANSCRIBE_PROVIDER ?? "openrouter");
 
 const dataDir = path.resolve(process.env.INKLING_DATA_DIR ?? "data");
 
@@ -95,13 +115,17 @@ export const config = {
   providerInfo,
   /** Where voice notes go (see Audio above). */
   audioProvider,
+  /** Where voice notes are transcribed (see Transcribe above), and the OpenRouter account when that's OpenRouter. */
+  transcribeProvider,
+  openRouterKey: process.env.OPENROUTER_API_KEY || undefined,
+  openRouterBaseUrl: process.env.INKLING_OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
   audioBaseUrl: process.env.INKLING_AUDIO_BASE_URL || (audioProvider === "compatible" ? process.env.INKLING_AI_BASE_URL : undefined),
   audioKey: process.env.INKLING_AUDIO_API_KEY || (audioProvider === "compatible" ? process.env.INKLING_AI_API_KEY : undefined),
   /** Set to override the session header a provider needs (INKLING_SESSION_HEADER). */
   sessionHeader: process.env.INKLING_SESSION_HEADER || providerInfo.sessionHeader,
   // Model names.
   model: process.env.INKLING_MODEL ?? providerInfo.defaultModel,
-  transcribeModel: process.env.INKLING_TRANSCRIBE_MODEL ?? "gpt-4o-transcribe",
+  transcribeModel: process.env.INKLING_TRANSCRIBE_MODEL ?? (transcribeProvider === "openrouter" ? "qwen/qwen3-asr-1.7b" : "gpt-4o-transcribe"),
   ttsModel: process.env.INKLING_TTS_MODEL ?? "gpt-4o-mini-tts",
   // How hard the model reasons before replying. Which levels exist depends on the model.
   effort: Effort.parse(process.env.INKLING_EFFORT ?? "medium"),
