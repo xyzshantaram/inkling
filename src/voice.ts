@@ -1,11 +1,12 @@
 import type OpenAI from "openai";
 import { toFile } from "openai";
-import { media } from "./ai.js";
+import { media, transcription } from "./ai.js";
 import { config } from "./config.js";
 import { log } from "./log.js";
 
 // Voice notes in (transcription) and out (spoken urgent reminders), with OpenAI's audio models: the same account as
-// the chat models (ai.ts media()).
+// the chat models (ai.ts media()). Transcription can go to OpenRouter's Qwen3 ASR instead, when
+// INKLING_TRANSCRIBE_PROVIDER says so; spoken replies always use the audio path.
 
 function audio(): OpenAI {
   return media().client;
@@ -61,13 +62,17 @@ async function speakModel(text: string): Promise<Buffer> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-/** Turns a WhatsApp voice note (Ogg/Opus) into text (gpt-4o-transcribe by default). */
+/**
+ * Turns a WhatsApp voice note (Ogg/Opus) into text: gpt-4o-transcribe by default, or Qwen3 ASR on OpenRouter when
+ * INKLING_TRANSCRIBE_PROVIDER=openrouter (ai.ts transcription()).
+ */
 export async function transcribe(sound: Buffer, mimeType: string, language?: string): Promise<string> {
   const type = mimeType.split(";")[0] || "audio/ogg";
   const ext = type.split("/")[1]?.replace("mpeg", "mp3") ?? "ogg";
   const hint = language ? (hints[language.toLowerCase()] ?? `The speaker usually speaks ${language}.`) : undefined;
-  const result = await audio().audio.transcriptions.create({
-    model: config.transcribeModel,
+  const { client, model } = transcription();
+  const result = await client.audio.transcriptions.create({
+    model,
     file: await toFile(sound, `voice-note.${ext}`, { type }),
     prompt: hint,
   });
