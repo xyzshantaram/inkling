@@ -4,9 +4,9 @@ import { media, transcription } from "./ai.js";
 import { config } from "./config.js";
 import { log } from "./log.js";
 
-// Voice notes in (transcription) and out (spoken urgent reminders), with OpenAI's audio models: the same account as
-// the chat models (ai.ts media()). Transcription can go to OpenRouter's Qwen3 ASR instead, when
-// INKLING_TRANSCRIBE_PROVIDER says so; spoken replies always use the audio path.
+// Voice notes in (transcription) and out (spoken urgent reminders). Transcription goes to OpenRouter's Qwen3 ASR by
+// default, or to OpenAI's audio models with INKLING_TRANSCRIBE_PROVIDER=audio; spoken replies always use the audio
+// path (ai.ts media()).
 
 function audio(): OpenAI {
   return media().client;
@@ -63,8 +63,30 @@ async function speakModel(text: string): Promise<Buffer> {
 }
 
 /**
- * Turns a WhatsApp voice note (Ogg/Opus) into text: gpt-4o-transcribe by default, or Qwen3 ASR on OpenRouter when
- * INKLING_TRANSCRIBE_PROVIDER=openrouter (ai.ts transcription()).
+ * What stops a voice note being transcribed, in plain words for the chat, or undefined when transcription can go
+ * ahead. The same keys ai.ts checks before making a client: without this, the only sign is a stack trace in the log
+ * and the person is left wondering why their voice note went unanswered.
+ */
+export function transcriptionProblem(): string | undefined {
+  if (config.transcribeProvider === "openrouter") {
+    if (config.openRouterKey) return undefined;
+    return "Voice notes can't be transcribed: OpenRouter is where they go, but OPENROUTER_API_KEY isn't set. Add it to .env, or set INKLING_TRANSCRIBE_PROVIDER=audio with OPENAI_API_KEY, then restart inkling.";
+  }
+  if (config.audioProvider === "none") {
+    return "Voice notes can't be transcribed: INKLING_AUDIO_PROVIDER is none. Set it to openai (with OPENAI_API_KEY) or compatible (with INKLING_AUDIO_BASE_URL), or set INKLING_TRANSCRIBE_PROVIDER=openrouter with OPENROUTER_API_KEY, then restart inkling.";
+  }
+  if (config.audioProvider === "openai" && !process.env.OPENAI_API_KEY && !config.audioKey) {
+    return "Voice notes can't be transcribed: OPENAI_API_KEY isn't set. Add it to .env, or set INKLING_TRANSCRIBE_PROVIDER=openrouter with OPENROUTER_API_KEY, then restart inkling.";
+  }
+  if (config.audioProvider === "compatible" && !config.audioBaseUrl) {
+    return "Voice notes can't be transcribed: INKLING_AUDIO_BASE_URL isn't set. Set it (and INKLING_AUDIO_API_KEY if the server needs one), or set INKLING_TRANSCRIBE_PROVIDER=openrouter with OPENROUTER_API_KEY, then restart inkling.";
+  }
+  return undefined;
+}
+
+/**
+ * Turns a WhatsApp voice note (Ogg/Opus) into text: Qwen3 ASR on OpenRouter by default, or gpt-4o-transcribe with
+ * INKLING_TRANSCRIBE_PROVIDER=audio (ai.ts transcription()).
  */
 export async function transcribe(sound: Buffer, mimeType: string, language?: string): Promise<string> {
   const type = mimeType.split(";")[0] || "audio/ogg";
