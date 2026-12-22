@@ -140,7 +140,11 @@ export type SandboxCall = {
   network: boolean;
 };
 
-/** The environment the command gets. landrun passes nothing on its own, so inkling's secrets can't leak in. */
+/**
+ * The environment the command gets. landrun passes nothing on its own, so inkling's secrets don't leak in. The one
+ * exception is deliberate: the Brave Search key, which the search skill's `bx` reads from BRAVE_SEARCH_API_KEY. It
+ * is passed in memory, never written to the scratch directory, and only commands the owner runs can see it.
+ */
 export function sandboxEnv(dirs: SandboxCall["dirs"]): Record<string, string> {
   const env: Record<string, string> = {
     HOME: dirs.work,
@@ -154,6 +158,8 @@ export function sandboxEnv(dirs: SandboxCall["dirs"]): Record<string, string> {
     if (at > 0) env[pair.slice(0, at)] = pair.slice(at + 1);
     else if (pair) env[pair] = process.env[pair] ?? "";
   }
+  // The search skill's key, under the name bx looks for.
+  if (config.braveSearchKey) env.BRAVE_SEARCH_API_KEY = config.braveSearchKey;
   return env;
 }
 
